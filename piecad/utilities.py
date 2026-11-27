@@ -2,7 +2,7 @@
 ## Miscellaneous (but important) functions
 """
 
-from typing import Iterable
+from typing import Callable, Iterable
 import atexit
 import math as _math
 import threading
@@ -29,6 +29,7 @@ __all__ = [
     "near_le",
     "near_ge",
     "quick_check_mesh",
+    "register_profile_for_edge_modification",
     "save",
     "sign",
     "view",
@@ -38,6 +39,25 @@ __all__ = [
 
 
 import math
+
+
+def register_profile_for_edge_modification(
+    profile_name: str,
+    func_3d: Callable[..., Obj3d] | None,
+    func_2d: Callable[..., Obj2d] | None,
+) -> None:
+    """Register or replace a named edge profile.
+
+    The 3D function is called with `edge` and the keywords `size`, `overhang`,
+    `flip_on_top`, and `segments`. It returns a cutter along local X, centered
+    on X=0, with its cross-section in local Y/Z. The 2D function receives
+    `size`, `overhang`, and `segments`. Either function may be None, but not both. See
+    [EdgeModification.md](https://github.com/briansturgill/Piecad/blob/main/EdgeModification.md)
+    for profile geometry and an example.
+    """
+    from ._edge_modification import register_profile_for_edge_modification as _register
+
+    _register(profile_name, func_3d, func_2d)
 
 
 def frange(start, stop=None, step=1, /, *, inclusive=False) -> Iterable[float | int]:

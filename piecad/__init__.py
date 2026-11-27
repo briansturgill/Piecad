@@ -282,10 +282,12 @@ class Obj3d:
         the cutter's revolution, which always matches the rim's own
         segmentation.
         """
+        from ._edge_modification import _profiles
+
         _chkIn(
             "mod_type",
             mod_type,
-            ["fillet", "chamfer", "bevel", "sawtooth", "comma", "faceted"],
+            [name for name, (_, func) in _profiles.items() if func is not None],
         )
         if segments == -1:
             segments = Config.get_default_segments()
@@ -334,10 +336,12 @@ class Obj3d:
         The `overhang`, `flip_on_top`, and `segments` parameters have the
         same meaning as in `modify_edges`.
         """
+        from ._edge_modification import _profiles
+
         _chkIn(
             "mod_type",
             mod_type,
-            ["fillet", "chamfer", "bevel", "sawtooth", "comma", "faceted"],
+            [name for name, (func, _) in _profiles.items() if func is not None],
         )
         if segments == -1:
             segments = Config.get_default_segments()
@@ -395,6 +399,8 @@ class Obj3d:
         - "comma": ("comma", "fillet", "comma")
         - "faceted": ("faceted", "fillet", "faceted")
         - "sawtooth": ("sawtooth", "fillet", "sawtooth")
+        A user-registered profile name uses that profile for all three positions.
+        See `register_profile_for_edge_modification`.
 
         Profiles:
         - `fillet`: a rounded, circular profile.
@@ -443,7 +449,11 @@ class Obj3d:
         The `segments` parameter controls the resolution of curved cutter
         arcs, such as the fillet cylinder; `-1` uses the configured default.
         """
-        profile_names = ["fillet", "chamfer", "bevel", "sawtooth", "comma", "faceted"]
+        from ._edge_modification import _profiles
+
+        profile_names = [
+            name for name, (func, _) in _profiles.items() if func is not None
+        ]
         shorthands = {
             "fillet": ("fillet", "fillet", "comma"),
             "bevel": ("bevel", "bevel", "bevel"),
@@ -454,7 +464,9 @@ class Obj3d:
         }
         if isinstance(mod_type, str):
             _chkIn("mod_type", mod_type, profile_names)
-            mod_type = shorthands[mod_type]
+            mod_type = shorthands.get(mod_type, (mod_type,) * 3)
+            for profile in mod_type:
+                _chkIn("mod_type", profile, profile_names)
         else:
             mod_type = tuple(mod_type)
             if len(mod_type) != 3:

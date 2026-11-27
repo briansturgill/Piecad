@@ -33,6 +33,8 @@ pip install -e '.[docs]'
 
 [Examples](examples/README.md)
 
+[Edge Modification](EdgeModification.md)
+
 [Printable CheatSheet](https://briansturgill.github.io/Piecad/cs.pdf)
 
 Piecad has a `view` function which works like a 3d `print` (also does 2D).

@@ -1,5 +1,5 @@
 from collections import defaultdict
-from typing import Sequence
+from typing import Callable, Sequence
 from . import *
 from .lin_math import Vec3
 from .trigonometry import atan2
@@ -233,15 +233,8 @@ def modify_circular_edges(
     `segments` controls the resolution of curved profile arcs. The cutter's
     revolution is not affected: it must match the rim's own segmentation.
     """
-    profiles = {
-        "bevel": bevel_2d,
-        "chamfer": bevel_2d,
-        "comma": comma_2d,
-        "fillet": fillet_2d,
-        "sawtooth": sawtooth_2d,
-        "faceted": faceted_2d,
-    }
-    if mod_type not in profiles:
+    profile_func = _profiles.get(mod_type, (None, None))[1]
+    if profile_func is None:
         raise ValueError(f"Unknown cutter type: {mod_type}")
     _validate_profile_dimensions(size, overhang)
     if len(origin) != 3 or not all(math.isfinite(value) for value in origin):
@@ -261,7 +254,7 @@ def modify_circular_edges(
         raise ValueError("outer radius must be greater than size plus overhang")
 
     side, rim_segments, rotation = _circular_edge_geometry(obj, origin, radii, outward)
-    profile = profiles[mod_type](size=size, overhang=overhang, segments=segments)
+    profile = profile_func(size=size, overhang=overhang, segments=segments)
     profile = (
         profile.translate((size / 2, size / 2))
         .scale((-1 if outward else 1, side))
@@ -412,7 +405,7 @@ def _fillet_cylinder(edge, size, segments=-1):
         .rotate((0, 90, 0))
         .translate((0, size / 2, size / 2))
     )
-    return _orient_cutter(cylinder_cut, edge)
+    return cylinder_cut
 
 
 def _vertical_edge(edge):
@@ -505,7 +498,7 @@ def _profile_cutter(edge, size, overhang, flip_on_top, angles, arc_steps):
                 faces.extend(((a, b, c), (a, c, d)))
     if swap:
         faces = [(a, c, b) for a, b, c in faces]
-    return _orient_cutter(polyhedron(vertices, faces, check="batch"), edge)
+    return polyhedron(vertices, faces, check="batch")
 
 
 def _cutter_profile(cutter, size, overhang, segments=None):
@@ -521,7 +514,7 @@ def bevel_2d(size=2.0, overhang=1e-5, segments=-1):
     return _cutter_profile(bevel_3d, size, overhang)
 
 
-def bevel_3d(edge, size=2.0, overhang=1e-5):
+def bevel_3d(edge, size=2.0, overhang=1e-5, *, flip_on_top=True, segments=-1):
     """Build a 45-degree bevel cutter with legs of length size."""
     _validate_profile_dimensions(size, overhang)
     start, end, _, _ = edge
@@ -546,7 +539,7 @@ def bevel_3d(edge, size=2.0, overhang=1e-5):
         (2, 0, 3),
         (2, 3, 5),
     ]
-    return _orient_cutter(polyhedron(vertices, faces, check="batch"), edge)
+    return polyhedron(vertices, faces, check="batch")
 
 
 def comma_2d(size=2.0, overhang=1e-5, segments=-1):
@@ -587,14 +580,14 @@ def comma_3d(edge, size=2.0, overhang=1e-5, flip_on_top=True, segments=-1):
         .translate((0, 0, -length / 2))
         .rotate((90, 0, 90))
     )
-    return difference(cutter, cylinder_cut, _orient_cutter(wedge, edge))
+    return difference(cutter, cylinder_cut, wedge)
 
 
 def fillet_2d(size=2.0, overhang=1e-5, segments=-1):
     return _cutter_profile(fillet_3d, size, overhang, segments)
 
 
-def fillet_3d(edge, size=2.0, overhang=1e-5, segments=-1):
+def fillet_3d(edge, size=2.0, overhang=1e-5, segments=-1, *, flip_on_top=True):
     """Build a fillet cutter by removing a cylinder from the bevel."""
     return difference(
         bevel_3d(edge, size, overhang), _fillet_cylinder(edge, size, segments)
@@ -628,24 +621,44 @@ def faceted_2d(size=2.0, overhang=1e-5, segments=-1):
     return _cutter_profile(faceted_3d, size, overhang)
 
 
-def faceted_3d(edge, size=2.0, overhang=1e-5, flip_on_top=True):
+def faceted_3d(edge, size=2.0, overhang=1e-5, flip_on_top=True, segments=-1):
     """Approximate the upper fillet with two facets and a 45-degree tangent."""
     _validate_profile_dimensions(size, overhang)
     return _profile_cutter(edge, size, overhang, flip_on_top, (math.pi / 4,) * 2, 2)
 
 
+_profiles: dict[str, tuple[Callable[..., Obj3d] | None, Callable[..., Obj2d] | None]] = {
+    "bevel": (bevel_3d, bevel_2d),
+    "chamfer": (bevel_3d, bevel_2d),
+    "comma": (comma_3d, comma_2d),
+    "fillet": (fillet_3d, fillet_2d),
+    "sawtooth": (sawtooth_3d, sawtooth_2d),
+    "faceted": (faceted_3d, faceted_2d),
+}
+
+
+def register_profile_for_edge_modification(
+    profile_name: str,
+    func_3d: Callable[..., Obj3d] | None,
+    func_2d: Callable[..., Obj2d] | None,
+) -> None:
+    """Register or replace a named pair of straight-edge and rim cutters."""
+    if not isinstance(profile_name, str) or not profile_name:
+        raise ValueError("profile_name must be a non-empty string")
+    if func_3d is None and func_2d is None:
+        raise ValueError("at least one profile function must be provided")
+    if any(func is not None and not callable(func) for func in (func_3d, func_2d)):
+        raise TypeError("profile functions must be callable or None")
+    _profiles[profile_name] = (func_3d, func_2d)
+
+
 def make_cutter(mod_type, edge, size=2.0, overhang=1e-5, flip_on_top=True, segments=-1):
-    if mod_type == "bevel" or mod_type == "chamfer":
-        return bevel_3d(edge, size, overhang)
-    elif mod_type == "fillet":
-        return fillet_3d(edge, size, overhang, segments)
-    elif mod_type == "comma":
-        return comma_3d(edge, size, overhang, flip_on_top, segments)
-    elif mod_type == "faceted":
-        return faceted_3d(edge, size, overhang, flip_on_top)
-    elif mod_type == "sawtooth":
-        return sawtooth_3d(edge, size, overhang, flip_on_top, segments)
-    raise ValueError(f"Unknown cutter type: {mod_type}")
+    profile_func = _profiles.get(mod_type, (None, None))[0]
+    if profile_func is None:
+        raise ValueError(f"Unknown cutter type: {mod_type}")
+    return profile_func(
+        edge, size=size, overhang=overhang, flip_on_top=flip_on_top, segments=segments
+    )
 
 
 def position_cutter(cutter, edge, size=2.0):
@@ -655,6 +668,7 @@ def position_cutter(cutter, edge, size=2.0):
     if Vec3.length(edge_vector) == 0:
         raise ValueError("edge endpoints must be distinct")
     direction = Vec3.normalize(edge_vector)
+    cutter = _orient_cutter(cutter, edge)
     # For perpendicular faces, the cutter origin is half the size inward from each.
     center = Vec3.sub(
         Vec3.mul(Vec3.add(start, end), (0.5, 0.5, 0.5)),
