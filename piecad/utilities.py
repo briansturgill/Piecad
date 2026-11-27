@@ -327,11 +327,22 @@ def save(filename: str, *objs: Obj3d | Obj2d) -> None:
             else:
                 vertices = mesh.vert_properties
 
-            face_colors = _face_colors(mesh) if include_face_colors else None
+            if include_face_colors:
+                face_colors = _face_colors(mesh)
+                vertex_colors = None
+            else:
+                def_color = Config.get_default_color() + (255,)
+                vertex_colors = (
+                    None
+                    if include_face_colors
+                    else [def_color for _ in range(len(vertices))]
+                )
+                face_colors = None
             mesh_output = trimesh.Trimesh(
                 vertices=vertices,
                 faces=mesh.tri_verts,
                 face_colors=face_colors,
+                vertex_colors=vertex_colors,
                 process=True,
                 validate=False,
             )

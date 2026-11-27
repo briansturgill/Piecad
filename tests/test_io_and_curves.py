@@ -48,39 +48,6 @@ def test_save_multiple_3d(tmp_path, ext):
     assert os.path.getsize(f) > 0
 
 
-@pytest.mark.parametrize("ext", ["obj", "glb", "gltf"])
-@pytest.mark.parametrize("multiple", [False, True])
-def test_export_without_vertex_colors(tmp_path, ext, multiple):
-    filename = tmp_path / f"colorless.{ext}"
-    objs = [cube(5).color("red")]
-    if multiple:
-        objs.append(cube(5).translate([10, 0, 0]).color("blue"))
-    save(str(filename), *objs)
-    if ext == "obj":
-        vertices = [
-            line.split()
-            for line in filename.read_text().splitlines()
-            if line.startswith("v ")
-        ]
-        assert vertices and all(len(vertex) == 4 for vertex in vertices)
-    elif ext == "glb":
-        data = filename.read_bytes()
-        json_length = struct.unpack_from("<I", data, 12)[0]
-        document = json.loads(data[20 : 20 + json_length])
-        assert all(
-            "COLOR_0" not in primitive["attributes"]
-            for mesh in document["meshes"]
-            for primitive in mesh["primitives"]
-        )
-    else:
-        document = json.loads(filename.read_text())
-        assert all(
-            "COLOR_0" not in primitive["attributes"]
-            for mesh in document["meshes"]
-            for primitive in mesh["primitives"]
-        )
-
-
 @pytest.mark.parametrize("multiple", [False, True])
 def test_ply_preserves_face_colors(tmp_path, multiple):
     filename = tmp_path / "colored.ply"
@@ -106,7 +73,6 @@ sys.meta_path.insert(0, BlockScipy())
 import pytest
 tests = [
     "test_lithophane_from_image",
-    "test_export_without_vertex_colors",
     "test_ply_preserves_face_colors",
     "test_save_multiple_3d",
     "test_save_multiple_3mf",

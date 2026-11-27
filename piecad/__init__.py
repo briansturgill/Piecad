@@ -310,7 +310,6 @@ class Obj3d:
         mod_type: str,
         size: float = 4.0,
         min_edge_length: float = 2.0,
-        angle_range: tuple[float, float] = (80, 100),
         overhang: float = 1e-5,
         flip_on_top: bool = True,
         segments: int = -1,
@@ -331,11 +330,6 @@ class Obj3d:
         The `min_edge_length` parameter specifies the minimum length of edges to consider for modification.
         This is useful in avoiding the modification of circular objects. Circular edges often modify poorly.
         See modify_circular_edges() for handling circular edges specifically.
-
-        The `angle_range` parameter specifies the range of angles (in degrees) for edges to be
-        considered for filleting. (The angle is between the two faces adjacent to the edge.)
-        The further one gets from 90 degrees, the more likely that difficulties may arise during
-        the modification process.
 
         The `overhang`, `flip_on_top`, and `segments` parameters have the
         same meaning as in `modify_edges`.
@@ -367,7 +361,7 @@ class Obj3d:
             (mod_type, mod_type, mod_type),
             size=size,
             min_edge_length=min_edge_length,
-            angle_range=angle_range,
+            angle_range=(0, 180), # Disable, assume that user has wisely chosen edges to include.
             include=[bounds],
             exclude=None,
             overhang=overhang,
@@ -380,7 +374,7 @@ class Obj3d:
         mod_type: str | tuple[str, str, str],
         size: float = 4.0,
         min_edge_length: float = 2.0,
-        angle_range: tuple[float, float] = (80, 100),
+        angle_range: tuple[float, float] = (85, 95),
         include: list[tuple[float, float, float, float, float, float]] = None,
         exclude: list[tuple[float, float, float, float, float, float]] = None,
         overhang: float = 1e-5,
