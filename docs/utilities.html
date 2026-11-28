@@ -336,6 +336,70 @@ centering follows OpenSCAD's viewBox handling.</p></div>
 <p>Returns an empty string <code>""</code> if all is well, otherwise a short string describing the problem is
 returned.</p></div>
 </dd>
+<dt id="piecad.utilities.register_decorator_for_edge_modification"><code class="name flex">
+<span>def <span class="ident">register_decorator_for_edge_modification</span></span>(<span>decorator_name: str,<br>func: Callable[..., tuple[<a title="piecad.Obj3d" href="index.html#piecad.Obj3d">Obj3d</a>, <a title="piecad.Obj3d" href="index.html#piecad.Obj3d">Obj3d</a>]]) ‑> None</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def register_decorator_for_edge_modification(
+    decorator_name: str, func: Callable[..., tuple[Obj3d, Obj3d]]
+) -&gt; None:
+    &#34;&#34;&#34;Register or replace a named corner decorator.
+
+    The function receives a corner and its three `(edge, profile)` pairs,
+    followed by the keyword arguments `original`, `modified`, `size`,
+    `overhang`, `flip_on_top`, and `segments`. It returns two world-space
+    `Obj3d` objects: the region to remove and the replacement to add.
+    &#34;&#34;&#34;
+    from ._edge_modification import (
+        register_decorator_for_edge_modification as _register,
+    )
+
+    _register(decorator_name, func)</code></pre>
+</details>
+<div class="desc"><p>Register or replace a named corner decorator.</p>
+<p>The function receives a corner and its three <code>(edge, profile)</code> pairs,
+followed by the keyword arguments <code>original</code>, <code>modified</code>, <code>size</code>,
+<code>overhang</code>, <code>flip_on_top</code>, and <code>segments</code>. It returns two world-space
+<code>Obj3d</code> objects: the region to remove and the replacement to add.</p></div>
+</dd>
+<dt id="piecad.utilities.register_profile_for_edge_modification"><code class="name flex">
+<span>def <span class="ident">register_profile_for_edge_modification</span></span>(<span>profile_name: str,<br>func_3d: Callable[..., <a title="piecad.Obj3d" href="index.html#piecad.Obj3d">Obj3d</a>] | None,<br>func_2d: Callable[..., <a title="piecad.Obj2d" href="index.html#piecad.Obj2d">Obj2d</a>] | None) ‑> None</span>
+</code></dt>
+<dd>
+<details class="source">
+<summary>
+<span>Expand source code</span>
+</summary>
+<pre><code class="python">def register_profile_for_edge_modification(
+    profile_name: str,
+    func_3d: Callable[..., Obj3d] | None,
+    func_2d: Callable[..., Obj2d] | None,
+) -&gt; None:
+    &#34;&#34;&#34;Register or replace a named edge profile.
+
+    The 3D function is called with `edge` and the keywords `size`, `overhang`,
+    `flip_on_top`, and `segments`. It returns a cutter along local X, centered
+    on X=0, with its cross-section in local Y/Z. The 2D function receives
+    `size`, `overhang`, and `segments`. Either function may be None, but not both. See
+    [EdgeModification.md](https://github.com/briansturgill/Piecad/blob/main/EdgeModification.md)
+    for profile geometry and an example.
+    &#34;&#34;&#34;
+    from ._edge_modification import register_profile_for_edge_modification as _register
+
+    _register(profile_name, func_3d, func_2d)</code></pre>
+</details>
+<div class="desc"><p>Register or replace a named edge profile.</p>
+<p>The 3D function is called with <code>edge</code> and the keywords <code>size</code>, <code>overhang</code>,
+<code>flip_on_top</code>, and <code>segments</code>. It returns a cutter along local X, centered
+on X=0, with its cross-section in local Y/Z. The 2D function receives
+<code>size</code>, <code>overhang</code>, and <code>segments</code>. Either function may be None, but not both. See
+<a href="https://github.com/briansturgill/Piecad/blob/main/EdgeModification.md">EdgeModification.md</a>
+for profile geometry and an example.</p></div>
+</dd>
 <dt id="piecad.utilities.save"><code class="name flex">
 <span>def <span class="ident">save</span></span>(<span>filename: str,<br>*objs: <a title="piecad.Obj2d" href="index.html#piecad.Obj2d">Obj2d</a> | <a title="piecad.Obj3d" href="index.html#piecad.Obj3d">Obj3d</a>) ‑> None</span>
 </code></dt>
@@ -696,7 +760,7 @@ Alternatively, run the script without debugging.</p></div>
 </ul>
 </li>
 <li><h3><a href="#header-functions">Functions</a></h3>
-<ul class="two-column">
+<ul class="">
 <li><code><a title="piecad.utilities.check_mesh" href="#piecad.utilities.check_mesh">check_mesh</a></code></li>
 <li><code><a title="piecad.utilities.frange" href="#piecad.utilities.frange">frange</a></code></li>
 <li><code><a title="piecad.utilities.load" href="#piecad.utilities.load">load</a></code></li>
@@ -704,6 +768,8 @@ Alternatively, run the script without debugging.</p></div>
 <li><code><a title="piecad.utilities.near_ge" href="#piecad.utilities.near_ge">near_ge</a></code></li>
 <li><code><a title="piecad.utilities.near_le" href="#piecad.utilities.near_le">near_le</a></code></li>
 <li><code><a title="piecad.utilities.quick_check_mesh" href="#piecad.utilities.quick_check_mesh">quick_check_mesh</a></code></li>
+<li><code><a title="piecad.utilities.register_decorator_for_edge_modification" href="#piecad.utilities.register_decorator_for_edge_modification">register_decorator_for_edge_modification</a></code></li>
+<li><code><a title="piecad.utilities.register_profile_for_edge_modification" href="#piecad.utilities.register_profile_for_edge_modification">register_profile_for_edge_modification</a></code></li>
 <li><code><a title="piecad.utilities.save" href="#piecad.utilities.save">save</a></code></li>
 <li><code><a title="piecad.utilities.sign" href="#piecad.utilities.sign">sign</a></code></li>
 <li><code><a title="piecad.utilities.view" href="#piecad.utilities.view">view</a></code></li>

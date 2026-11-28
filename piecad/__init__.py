@@ -365,7 +365,10 @@ class Obj3d:
             (mod_type, mod_type, mod_type),
             size=size,
             min_edge_length=min_edge_length,
-            angle_range=(0, 180), # Disable, assume that user has wisely chosen edges to include.
+            angle_range=(
+                0,
+                180,
+            ),  # Disable, assume that user has wisely chosen edges to include.
             include=[bounds],
             exclude=None,
             overhang=overhang,
@@ -384,6 +387,7 @@ class Obj3d:
         overhang: float = 1e-5,
         flip_on_top: bool = True,
         segments: int = -1,
+        decorator: str | None = None,
     ) -> Obj3d:
         """
         Modify the edges of an `Obj3d` by applying the specified modification type.
@@ -448,9 +452,26 @@ class Obj3d:
 
         The `segments` parameter controls the resolution of curved cutter
         arcs, such as the fillet cylinder; `-1` uses the configured default.
-        """
-        from ._edge_modification import _profiles
 
+        Set `decorator="spherical"` or `decorator="geodesic"` to round selected
+        three-edge corners. This requires fillet sides and fillet or comma top
+        and bottom edges. Only corners where all three edges are selected are
+        decorated. The geodesic decorator uses a half geodesic sphere for each
+        corner patch. For either built-in decorator, `segments` is rounded up
+        to at least 64 and to a multiple of 8 for both edges and corners.
+        See `register_decorator_for_edge_modification` for custom decorators.
+        """
+        from ._edge_modification import (
+            _decorators,
+            _profiles,
+            _geodesic_corner,
+            _spherical_corner,
+            _validate_profile_dimensions,
+            comma_3d,
+            fillet_3d,
+        )
+
+        builtin_corner_decorators = (_spherical_corner, _geodesic_corner)
         profile_names = [
             name for name, (func, _) in _profiles.items() if func is not None
         ]
@@ -475,9 +496,34 @@ class Obj3d:
                 )
             for profile in mod_type:
                 _chkIn("mod_type", profile, profile_names)
+        if decorator is not None:
+            _chkIn("decorator", decorator, list(_decorators))
+            if _decorators[decorator] in builtin_corner_decorators and (
+                mod_type[1] != "fillet"
+                or mod_type[0] not in ("fillet", "comma")
+                or mod_type[2] not in ("fillet", "comma")
+            ):
+                raise ValidationError(
+                    "spherical and geodesic require fillet sides and fillet or "
+                    "comma top and bottom edges"
+                )
+            if _decorators[decorator] in builtin_corner_decorators and (
+                _profiles["fillet"][0] is not fillet_3d
+                or ("comma" in mod_type and _profiles["comma"][0] is not comma_3d)
+            ):
+                raise ValidationError(
+                    "spherical and geodesic require the built-in edge profiles"
+                )
+            if _decorators[decorator] in builtin_corner_decorators:
+                _validate_profile_dimensions(size, overhang)
         if segments == -1:
             segments = Config.get_default_segments()
         _chkGE("segments", segments, 3)
+        if (
+            decorator is not None
+            and _decorators[decorator] in builtin_corner_decorators
+        ):
+            segments = ((max(segments, 64) + 7) // 8) * 8
 
         from ._edge_modification import modify_edges as _modify_edges
 
@@ -492,6 +538,7 @@ class Obj3d:
             overhang=overhang,
             flip_on_top=flip_on_top,
             segments=segments,
+            decorator=decorator,
         )
 
     def num_faces(self) -> int:

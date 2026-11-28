@@ -1661,10 +1661,12 @@ maintain the same size ratio between the two sizes.</p>
         the cutter&#39;s revolution, which always matches the rim&#39;s own
         segmentation.
         &#34;&#34;&#34;
+        from ._edge_modification import _profiles
+
         _chkIn(
             &#34;mod_type&#34;,
             mod_type,
-            [&#34;fillet&#34;, &#34;chamfer&#34;, &#34;bevel&#34;, &#34;sawtooth&#34;, &#34;comma&#34;, &#34;faceted&#34;],
+            [name for name, (_, func) in _profiles.items() if func is not None],
         )
         if segments == -1:
             segments = Config.get_default_segments()
@@ -1689,7 +1691,6 @@ maintain the same size ratio between the two sizes.</p>
         mod_type: str,
         size: float = 4.0,
         min_edge_length: float = 2.0,
-        angle_range: tuple[float, float] = (80, 100),
         overhang: float = 1e-5,
         flip_on_top: bool = True,
         segments: int = -1,
@@ -1711,18 +1712,15 @@ maintain the same size ratio between the two sizes.</p>
         This is useful in avoiding the modification of circular objects. Circular edges often modify poorly.
         See modify_circular_edges() for handling circular edges specifically.
 
-        The `angle_range` parameter specifies the range of angles (in degrees) for edges to be
-        considered for filleting. (The angle is between the two faces adjacent to the edge.)
-        The further one gets from 90 degrees, the more likely that difficulties may arise during
-        the modification process.
-
         The `overhang`, `flip_on_top`, and `segments` parameters have the
         same meaning as in `modify_edges`.
         &#34;&#34;&#34;
+        from ._edge_modification import _profiles
+
         _chkIn(
             &#34;mod_type&#34;,
             mod_type,
-            [&#34;fillet&#34;, &#34;chamfer&#34;, &#34;bevel&#34;, &#34;sawtooth&#34;, &#34;comma&#34;, &#34;faceted&#34;],
+            [name for name, (func, _) in _profiles.items() if func is not None],
         )
         if segments == -1:
             segments = Config.get_default_segments()
@@ -1746,7 +1744,10 @@ maintain the same size ratio between the two sizes.</p>
             (mod_type, mod_type, mod_type),
             size=size,
             min_edge_length=min_edge_length,
-            angle_range=angle_range,
+            angle_range=(
+                0,
+                180,
+            ),  # Disable, assume that user has wisely chosen edges to include.
             include=[bounds],
             exclude=None,
             overhang=overhang,
@@ -1759,12 +1760,13 @@ maintain the same size ratio between the two sizes.</p>
         mod_type: str | tuple[str, str, str],
         size: float = 4.0,
         min_edge_length: float = 2.0,
-        angle_range: tuple[float, float] = (80, 100),
+        angle_range: tuple[float, float] = (85, 95),
         include: list[tuple[float, float, float, float, float, float]] = None,
         exclude: list[tuple[float, float, float, float, float, float]] = None,
         overhang: float = 1e-5,
         flip_on_top: bool = True,
         segments: int = -1,
+        decorator: str | None = None,
     ) -&gt; Obj3d:
         &#34;&#34;&#34;
         Modify the edges of an `Obj3d` by applying the specified modification type.
@@ -1780,6 +1782,8 @@ maintain the same size ratio between the two sizes.</p>
         - &#34;comma&#34;: (&#34;comma&#34;, &#34;fillet&#34;, &#34;comma&#34;)
         - &#34;faceted&#34;: (&#34;faceted&#34;, &#34;fillet&#34;, &#34;faceted&#34;)
         - &#34;sawtooth&#34;: (&#34;sawtooth&#34;, &#34;fillet&#34;, &#34;sawtooth&#34;)
+        A user-registered profile name uses that profile for all three positions.
+        See `register_profile_for_edge_modification`.
 
         Profiles:
         - `fillet`: a rounded, circular profile.
@@ -1827,8 +1831,29 @@ maintain the same size ratio between the two sizes.</p>
 
         The `segments` parameter controls the resolution of curved cutter
         arcs, such as the fillet cylinder; `-1` uses the configured default.
+
+        Set `decorator=&#34;spherical&#34;` or `decorator=&#34;geodesic&#34;` to round selected
+        three-edge corners. This requires fillet sides and fillet or comma top
+        and bottom edges. Only corners where all three edges are selected are
+        decorated. The geodesic decorator uses a half geodesic sphere for each
+        corner patch. For either built-in decorator, `segments` is rounded up
+        to at least 64 and to a multiple of 8 for both edges and corners.
+        See `register_decorator_for_edge_modification` for custom decorators.
         &#34;&#34;&#34;
-        profile_names = [&#34;fillet&#34;, &#34;chamfer&#34;, &#34;bevel&#34;, &#34;sawtooth&#34;, &#34;comma&#34;, &#34;faceted&#34;]
+        from ._edge_modification import (
+            _decorators,
+            _profiles,
+            _geodesic_corner,
+            _spherical_corner,
+            _validate_profile_dimensions,
+            comma_3d,
+            fillet_3d,
+        )
+
+        builtin_corner_decorators = (_spherical_corner, _geodesic_corner)
+        profile_names = [
+            name for name, (func, _) in _profiles.items() if func is not None
+        ]
         shorthands = {
             &#34;fillet&#34;: (&#34;fillet&#34;, &#34;fillet&#34;, &#34;comma&#34;),
             &#34;bevel&#34;: (&#34;bevel&#34;, &#34;bevel&#34;, &#34;bevel&#34;),
@@ -1839,7 +1864,9 @@ maintain the same size ratio between the two sizes.</p>
         }
         if isinstance(mod_type, str):
             _chkIn(&#34;mod_type&#34;, mod_type, profile_names)
-            mod_type = shorthands[mod_type]
+            mod_type = shorthands.get(mod_type, (mod_type,) * 3)
+            for profile in mod_type:
+                _chkIn(&#34;mod_type&#34;, profile, profile_names)
         else:
             mod_type = tuple(mod_type)
             if len(mod_type) != 3:
@@ -1848,9 +1875,34 @@ maintain the same size ratio between the two sizes.</p>
                 )
             for profile in mod_type:
                 _chkIn(&#34;mod_type&#34;, profile, profile_names)
+        if decorator is not None:
+            _chkIn(&#34;decorator&#34;, decorator, list(_decorators))
+            if _decorators[decorator] in builtin_corner_decorators and (
+                mod_type[1] != &#34;fillet&#34;
+                or mod_type[0] not in (&#34;fillet&#34;, &#34;comma&#34;)
+                or mod_type[2] not in (&#34;fillet&#34;, &#34;comma&#34;)
+            ):
+                raise ValidationError(
+                    &#34;spherical and geodesic require fillet sides and fillet or &#34;
+                    &#34;comma top and bottom edges&#34;
+                )
+            if _decorators[decorator] in builtin_corner_decorators and (
+                _profiles[&#34;fillet&#34;][0] is not fillet_3d
+                or (&#34;comma&#34; in mod_type and _profiles[&#34;comma&#34;][0] is not comma_3d)
+            ):
+                raise ValidationError(
+                    &#34;spherical and geodesic require the built-in edge profiles&#34;
+                )
+            if _decorators[decorator] in builtin_corner_decorators:
+                _validate_profile_dimensions(size, overhang)
         if segments == -1:
             segments = Config.get_default_segments()
         _chkGE(&#34;segments&#34;, segments, 3)
+        if (
+            decorator is not None
+            and _decorators[decorator] in builtin_corner_decorators
+        ):
+            segments = ((max(segments, 64) + 7) // 8) * 8
 
         from ._edge_modification import modify_edges as _modify_edges
 
@@ -1865,6 +1917,7 @@ maintain the same size ratio between the two sizes.</p>
             overhang=overhang,
             flip_on_top=flip_on_top,
             segments=segments,
+            decorator=decorator,
         )
 
     def num_faces(self) -&gt; int:
@@ -2472,10 +2525,12 @@ The returned order is the one with the least x, or then the least z, or then the
     the cutter&#39;s revolution, which always matches the rim&#39;s own
     segmentation.
     &#34;&#34;&#34;
+    from ._edge_modification import _profiles
+
     _chkIn(
         &#34;mod_type&#34;,
         mod_type,
-        [&#34;fillet&#34;, &#34;chamfer&#34;, &#34;bevel&#34;, &#34;sawtooth&#34;, &#34;comma&#34;, &#34;faceted&#34;],
+        [name for name, (_, func) in _profiles.items() if func is not None],
     )
     if segments == -1:
         segments = Config.get_default_segments()
@@ -2514,7 +2569,7 @@ the cutter's revolution, which always matches the rim's own
 segmentation.</p></div>
 </dd>
 <dt id="piecad.Obj3d.modify_edge"><code class="name flex">
-<span>def <span class="ident">modify_edge</span></span>(<span>self,<br>edge: tuple[tuple[float, float, float], tuple[float, float, float]],<br>mod_type: str,<br>size: float = 4.0,<br>min_edge_length: float = 2.0,<br>angle_range: tuple[float, float] = (80, 100),<br>overhang: float = 1e-05,<br>flip_on_top: bool = True,<br>segments: int = -1) ‑> <a title="piecad.Obj3d" href="#piecad.Obj3d">Obj3d</a></span>
+<span>def <span class="ident">modify_edge</span></span>(<span>self,<br>edge: tuple[tuple[float, float, float], tuple[float, float, float]],<br>mod_type: str,<br>size: float = 4.0,<br>min_edge_length: float = 2.0,<br>overhang: float = 1e-05,<br>flip_on_top: bool = True,<br>segments: int = -1) ‑> <a title="piecad.Obj3d" href="#piecad.Obj3d">Obj3d</a></span>
 </code></dt>
 <dd>
 <details class="source">
@@ -2527,7 +2582,6 @@ segmentation.</p></div>
     mod_type: str,
     size: float = 4.0,
     min_edge_length: float = 2.0,
-    angle_range: tuple[float, float] = (80, 100),
     overhang: float = 1e-5,
     flip_on_top: bool = True,
     segments: int = -1,
@@ -2549,18 +2603,15 @@ segmentation.</p></div>
     This is useful in avoiding the modification of circular objects. Circular edges often modify poorly.
     See modify_circular_edges() for handling circular edges specifically.
 
-    The `angle_range` parameter specifies the range of angles (in degrees) for edges to be
-    considered for filleting. (The angle is between the two faces adjacent to the edge.)
-    The further one gets from 90 degrees, the more likely that difficulties may arise during
-    the modification process.
-
     The `overhang`, `flip_on_top`, and `segments` parameters have the
     same meaning as in `modify_edges`.
     &#34;&#34;&#34;
+    from ._edge_modification import _profiles
+
     _chkIn(
         &#34;mod_type&#34;,
         mod_type,
-        [&#34;fillet&#34;, &#34;chamfer&#34;, &#34;bevel&#34;, &#34;sawtooth&#34;, &#34;comma&#34;, &#34;faceted&#34;],
+        [name for name, (func, _) in _profiles.items() if func is not None],
     )
     if segments == -1:
         segments = Config.get_default_segments()
@@ -2584,7 +2635,10 @@ segmentation.</p></div>
         (mod_type, mod_type, mod_type),
         size=size,
         min_edge_length=min_edge_length,
-        angle_range=angle_range,
+        angle_range=(
+            0,
+            180,
+        ),  # Disable, assume that user has wisely chosen edges to include.
         include=[bounds],
         exclude=None,
         overhang=overhang,
@@ -2602,15 +2656,11 @@ profile.</p>
 <p>The <code>min_edge_length</code> parameter specifies the minimum length of edges to consider for modification.
 This is useful in avoiding the modification of circular objects. Circular edges often modify poorly.
 See modify_circular_edges() for handling circular edges specifically.</p>
-<p>The <code>angle_range</code> parameter specifies the range of angles (in degrees) for edges to be
-considered for filleting. (The angle is between the two faces adjacent to the edge.)
-The further one gets from 90 degrees, the more likely that difficulties may arise during
-the modification process.</p>
 <p>The <code>overhang</code>, <code>flip_on_top</code>, and <code>segments</code> parameters have the
 same meaning as in <code>modify_edges</code>.</p></div>
 </dd>
 <dt id="piecad.Obj3d.modify_edges"><code class="name flex">
-<span>def <span class="ident">modify_edges</span></span>(<span>self,<br>mod_type: str | tuple[str, str, str],<br>size: float = 4.0,<br>min_edge_length: float = 2.0,<br>angle_range: tuple[float, float] = (80, 100),<br>include: list[tuple[float, float, float, float, float, float]] = None,<br>exclude: list[tuple[float, float, float, float, float, float]] = None,<br>overhang: float = 1e-05,<br>flip_on_top: bool = True,<br>segments: int = -1) ‑> <a title="piecad.Obj3d" href="#piecad.Obj3d">Obj3d</a></span>
+<span>def <span class="ident">modify_edges</span></span>(<span>self,<br>mod_type: str | tuple[str, str, str],<br>size: float = 4.0,<br>min_edge_length: float = 2.0,<br>angle_range: tuple[float, float] = (85, 95),<br>include: list[tuple[float, float, float, float, float, float]] = None,<br>exclude: list[tuple[float, float, float, float, float, float]] = None,<br>overhang: float = 1e-05,<br>flip_on_top: bool = True,<br>segments: int = -1,<br>decorator: str | None = None) ‑> <a title="piecad.Obj3d" href="#piecad.Obj3d">Obj3d</a></span>
 </code></dt>
 <dd>
 <details class="source">
@@ -2622,12 +2672,13 @@ same meaning as in <code>modify_edges</code>.</p></div>
     mod_type: str | tuple[str, str, str],
     size: float = 4.0,
     min_edge_length: float = 2.0,
-    angle_range: tuple[float, float] = (80, 100),
+    angle_range: tuple[float, float] = (85, 95),
     include: list[tuple[float, float, float, float, float, float]] = None,
     exclude: list[tuple[float, float, float, float, float, float]] = None,
     overhang: float = 1e-5,
     flip_on_top: bool = True,
     segments: int = -1,
+    decorator: str | None = None,
 ) -&gt; Obj3d:
     &#34;&#34;&#34;
     Modify the edges of an `Obj3d` by applying the specified modification type.
@@ -2643,6 +2694,8 @@ same meaning as in <code>modify_edges</code>.</p></div>
     - &#34;comma&#34;: (&#34;comma&#34;, &#34;fillet&#34;, &#34;comma&#34;)
     - &#34;faceted&#34;: (&#34;faceted&#34;, &#34;fillet&#34;, &#34;faceted&#34;)
     - &#34;sawtooth&#34;: (&#34;sawtooth&#34;, &#34;fillet&#34;, &#34;sawtooth&#34;)
+    A user-registered profile name uses that profile for all three positions.
+    See `register_profile_for_edge_modification`.
 
     Profiles:
     - `fillet`: a rounded, circular profile.
@@ -2690,8 +2743,29 @@ same meaning as in <code>modify_edges</code>.</p></div>
 
     The `segments` parameter controls the resolution of curved cutter
     arcs, such as the fillet cylinder; `-1` uses the configured default.
+
+    Set `decorator=&#34;spherical&#34;` or `decorator=&#34;geodesic&#34;` to round selected
+    three-edge corners. This requires fillet sides and fillet or comma top
+    and bottom edges. Only corners where all three edges are selected are
+    decorated. The geodesic decorator uses a half geodesic sphere for each
+    corner patch. For either built-in decorator, `segments` is rounded up
+    to at least 64 and to a multiple of 8 for both edges and corners.
+    See `register_decorator_for_edge_modification` for custom decorators.
     &#34;&#34;&#34;
-    profile_names = [&#34;fillet&#34;, &#34;chamfer&#34;, &#34;bevel&#34;, &#34;sawtooth&#34;, &#34;comma&#34;, &#34;faceted&#34;]
+    from ._edge_modification import (
+        _decorators,
+        _profiles,
+        _geodesic_corner,
+        _spherical_corner,
+        _validate_profile_dimensions,
+        comma_3d,
+        fillet_3d,
+    )
+
+    builtin_corner_decorators = (_spherical_corner, _geodesic_corner)
+    profile_names = [
+        name for name, (func, _) in _profiles.items() if func is not None
+    ]
     shorthands = {
         &#34;fillet&#34;: (&#34;fillet&#34;, &#34;fillet&#34;, &#34;comma&#34;),
         &#34;bevel&#34;: (&#34;bevel&#34;, &#34;bevel&#34;, &#34;bevel&#34;),
@@ -2702,7 +2776,9 @@ same meaning as in <code>modify_edges</code>.</p></div>
     }
     if isinstance(mod_type, str):
         _chkIn(&#34;mod_type&#34;, mod_type, profile_names)
-        mod_type = shorthands[mod_type]
+        mod_type = shorthands.get(mod_type, (mod_type,) * 3)
+        for profile in mod_type:
+            _chkIn(&#34;mod_type&#34;, profile, profile_names)
     else:
         mod_type = tuple(mod_type)
         if len(mod_type) != 3:
@@ -2711,9 +2787,34 @@ same meaning as in <code>modify_edges</code>.</p></div>
             )
         for profile in mod_type:
             _chkIn(&#34;mod_type&#34;, profile, profile_names)
+    if decorator is not None:
+        _chkIn(&#34;decorator&#34;, decorator, list(_decorators))
+        if _decorators[decorator] in builtin_corner_decorators and (
+            mod_type[1] != &#34;fillet&#34;
+            or mod_type[0] not in (&#34;fillet&#34;, &#34;comma&#34;)
+            or mod_type[2] not in (&#34;fillet&#34;, &#34;comma&#34;)
+        ):
+            raise ValidationError(
+                &#34;spherical and geodesic require fillet sides and fillet or &#34;
+                &#34;comma top and bottom edges&#34;
+            )
+        if _decorators[decorator] in builtin_corner_decorators and (
+            _profiles[&#34;fillet&#34;][0] is not fillet_3d
+            or (&#34;comma&#34; in mod_type and _profiles[&#34;comma&#34;][0] is not comma_3d)
+        ):
+            raise ValidationError(
+                &#34;spherical and geodesic require the built-in edge profiles&#34;
+            )
+        if _decorators[decorator] in builtin_corner_decorators:
+            _validate_profile_dimensions(size, overhang)
     if segments == -1:
         segments = Config.get_default_segments()
     _chkGE(&#34;segments&#34;, segments, 3)
+    if (
+        decorator is not None
+        and _decorators[decorator] in builtin_corner_decorators
+    ):
+        segments = ((max(segments, 64) + 7) // 8) * 8
 
     from ._edge_modification import modify_edges as _modify_edges
 
@@ -2728,6 +2829,7 @@ same meaning as in <code>modify_edges</code>.</p></div>
         overhang=overhang,
         flip_on_top=flip_on_top,
         segments=segments,
+        decorator=decorator,
     )</code></pre>
 </details>
 <div class="desc"><p>Modify the edges of an <code><a title="piecad.Obj3d" href="#piecad.Obj3d">Obj3d</a></code> by applying the specified modification type.</p>
@@ -2740,7 +2842,9 @@ A single string is a short hand for a profile that is commonly used.
 - "chamfer": ("chamfer", "chamfer", "chamfer")
 - "comma": ("comma", "fillet", "comma")
 - "faceted": ("faceted", "fillet", "faceted")
-- "sawtooth": ("sawtooth", "fillet", "sawtooth")</p>
+- "sawtooth": ("sawtooth", "fillet", "sawtooth")
+A user-registered profile name uses that profile for all three positions.
+See <code>register_profile_for_edge_modification</code>.</p>
 <p>Profiles:
 - <code>fillet</code>: a rounded, circular profile.
 - <code>chamfer</code> or <code>bevel</code>: a straight 45-degree cut; these are aliases.
@@ -2778,7 +2882,14 @@ rarely needs changing.</p>
 profile is mirrored on top-facing edges (where neither adjacent
 normal points down and at least one points up).</p>
 <p>The <code>segments</code> parameter controls the resolution of curved cutter
-arcs, such as the fillet cylinder; <code>-1</code> uses the configured default.</p></div>
+arcs, such as the fillet cylinder; <code>-1</code> uses the configured default.</p>
+<p>Set <code>decorator="spherical"</code> or <code>decorator="geodesic"</code> to round selected
+three-edge corners. This requires fillet sides and fillet or comma top
+and bottom edges. Only corners where all three edges are selected are
+decorated. The geodesic decorator uses a half geodesic sphere for each
+corner patch. For either built-in decorator, <code>segments</code> is rounded up
+to at least 64 and to a multiple of 8 for both edges and corners.
+See <code>register_decorator_for_edge_modification</code> for custom decorators.</p></div>
 </dd>
 <dt id="piecad.Obj3d.num_faces"><code class="name flex">
 <span>def <span class="ident">num_faces</span></span>(<span>self) ‑> int</span>

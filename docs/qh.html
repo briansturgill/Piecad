@@ -642,6 +642,26 @@ Same checking as check_mesh, but no advice is offered
 </a>
 </p>
 <p class="item">
+<a class="ahover" href="utilities.html#piecad.utilities.register_decorator_for_edge_modification">
+register_decorator_for_edge_modification
+<span class="popup">
+<code>register_decorator_for_edge_modification(decorator_name: str, func: Callable[..., tuple[Obj3d, Obj3d]]) -> None</code>
+<br>
+Register or replace a named corner decorator.
+</span>
+</a>
+</p>
+<p class="item">
+<a class="ahover" href="utilities.html#piecad.utilities.register_profile_for_edge_modification">
+register_profile_for_edge_modification
+<span class="popup">
+<code>register_profile_for_edge_modification(profile_name: str, func_3d: Optional[Callable[..., Obj3d]], func_2d: Optional[Callable[..., Obj2d]]) -> None</code>
+<br>
+Register or replace a named edge profile.
+</span>
+</a>
+</p>
+<p class="item">
 <a class="ahover" href="utilities.html#piecad.utilities.save">
 save
 <span class="popup">
@@ -1027,7 +1047,7 @@ Modify a circular or elliptical rim in the XY plane.
 <a class="ahover" href="index.html#piecad.modify_edge">
 modify_edge
 <span class="popup">
-<code>modify_edge(self, edge: 'tuple[tuple[float, float, float], tuple[float, float, float]]', mod_type: 'str', size: 'float' = 4.0, min_edge_length: 'float' = 2.0, angle_range: 'tuple[float, float]' = (80, 100), overhang: 'float' = 1e-05, flip_on_top: 'bool' = True, segments: 'int' = -1) -> 'Obj3d'</code>
+<code>modify_edge(self, edge: 'tuple[tuple[float, float, float], tuple[float, float, float]]', mod_type: 'str', size: 'float' = 4.0, min_edge_length: 'float' = 2.0, overhang: 'float' = 1e-05, flip_on_top: 'bool' = True, segments: 'int' = -1) -> 'Obj3d'</code>
 <br>
 Modify the specified edge using the specified modification type.
 </span>
@@ -1037,7 +1057,7 @@ Modify the specified edge using the specified modification type.
 <a class="ahover" href="index.html#piecad.modify_edges">
 modify_edges
 <span class="popup">
-<code>modify_edges(self, mod_type: 'str | tuple[str, str, str]', size: 'float' = 4.0, min_edge_length: 'float' = 2.0, angle_range: 'tuple[float, float]' = (80, 100), include: 'list[tuple[float, float, float, float, float, float]]' = None, exclude: 'list[tuple[float, float, float, float, float, float]]' = None, overhang: 'float' = 1e-05, flip_on_top: 'bool' = True, segments: 'int' = -1) -> 'Obj3d'</code>
+<code>modify_edges(self, mod_type: 'str | tuple[str, str, str]', size: 'float' = 4.0, min_edge_length: 'float' = 2.0, angle_range: 'tuple[float, float]' = (85, 95), include: 'list[tuple[float, float, float, float, float, float]]' = None, exclude: 'list[tuple[float, float, float, float, float, float]]' = None, overhang: 'float' = 1e-05, flip_on_top: 'bool' = True, segments: 'int' = -1, decorator: 'str | None' = None) -> 'Obj3d'</code>
 <br>
 Modify the edges of an `Obj3d` by applying the specified modification type.
 </span>

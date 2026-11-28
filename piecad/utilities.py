@@ -29,6 +29,7 @@ __all__ = [
     "near_le",
     "near_ge",
     "quick_check_mesh",
+    "register_decorator_for_edge_modification",
     "register_profile_for_edge_modification",
     "save",
     "sign",
@@ -39,6 +40,23 @@ __all__ = [
 
 
 import math
+
+
+def register_decorator_for_edge_modification(
+    decorator_name: str, func: Callable[..., tuple[Obj3d, Obj3d]]
+) -> None:
+    """Register or replace a named corner decorator.
+
+    The function receives a corner and its three `(edge, profile)` pairs,
+    followed by the keyword arguments `original`, `modified`, `size`,
+    `overhang`, `flip_on_top`, and `segments`. It returns two world-space
+    `Obj3d` objects: the region to remove and the replacement to add.
+    """
+    from ._edge_modification import (
+        register_decorator_for_edge_modification as _register,
+    )
+
+    _register(decorator_name, func)
 
 
 def register_profile_for_edge_modification(

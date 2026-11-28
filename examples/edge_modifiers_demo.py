@@ -8,11 +8,14 @@ if __name__ == "__main__":
     num = 0
     for mod_type in ("bevel", "fillet", "comma", "faceted", "sawtooth"):
         flip_settings = (True, False) if mod_type == "comma" else (True,)
+        dset = None if mod_type not in ("comma", "fillet") else "spherical"
         for flip_on_top in flip_settings:
             for orientation, rotation in (
                 ("unrotated", (0, 0, 0)),
                 ("rotated", (45, 30, 50)),
             ):
+                if orientation == "rotated":
+                    dset = None
                 shape = cuboid((40, 60, 30))
                 shape = shape.rotate(rotation)
                 label = f"{mod_type} {orientation}"
@@ -20,7 +23,9 @@ if __name__ == "__main__":
                 if mod_type == "comma":
                     label += f" flip_on_top={flip_on_top}"
                     filename += f"_flip_{str(flip_on_top).lower()}"
-                o = shape.modify_edges(mod_type, size=6, flip_on_top=flip_on_top)
+                o = shape.modify_edges(
+                    mod_type, size=6, flip_on_top=flip_on_top, decorator=dset
+                )
                 if rotation == (0, 0, 0):
                     o = union(
                         o,

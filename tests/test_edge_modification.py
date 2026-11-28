@@ -10,6 +10,7 @@ from piecad import (
     cylinder,
     difference,
     polygon,
+    quick_check_mesh,
 )
 from piecad._edge_modification import (
     bevel_2d,
@@ -319,6 +320,26 @@ def test_modify_edges_supports_printable_profiles(mod_type):
     )
 
     assert 0 < result.volume() < block.volume()
+
+
+def test_geodesic_decorator_builds_valid_faceted_cube_and_normalizes_segments():
+    block = cuboid((10, 10, 10))
+    geodesic = block.modify_edges("fillet", size=1, decorator="geodesic", segments=3)
+    geodesic_64 = block.modify_edges(
+        "fillet", size=1, decorator="geodesic", segments=64
+    )
+    spherical = block.modify_edges("fillet", size=1, decorator="spherical", segments=64)
+    vertices, faces = geodesic.to_verts_and_faces()
+
+    assert 0 < geodesic.volume() < block.volume()
+    assert geodesic.volume() == pytest.approx(geodesic_64.volume(), abs=1e-9)
+    assert abs(geodesic.volume() - spherical.volume()) > 1e-3
+    assert quick_check_mesh(vertices, faces) == ""
+
+
+def test_geodesic_decorator_rejects_non_fillet_side_profiles():
+    with pytest.raises(ValidationError, match="geodesic require fillet sides"):
+        cuboid((10, 10, 10)).modify_edges("bevel", size=1, decorator="geodesic")
 
 
 @pytest.mark.parametrize(

@@ -280,6 +280,7 @@ def modify_edges(
     overhang=1e-5,
     flip_on_top=True,
     segments: int = -1,
+    decorator: str | None = None,
 ) -> Obj3d:
     """
     Modify the edges of an `Obj3d` object.
@@ -290,9 +291,10 @@ def modify_edges(
     """
     top_type, side_type, bottom_type = mod_type
     vertices, faces = obj.to_verts_and_faces()
-    _, outer_edges = classify_edges(vertices, faces)
+    inner_edges, outer_edges = classify_edges(vertices, faces)
 
     to_cut = []
+    selected_edges = {}
 
     for t in outer_edges:
         edge, edge_length, signed_angle, first_normal, second_normal = t
@@ -346,6 +348,7 @@ def modify_edges(
         profile = {"top": top_type, "side": side_type, "bottom": bottom_type}[
             _edge_position(full_edge)
         ]
+        selected_edges[edge] = (full_edge, profile)
         cut_obj = modify_edge(
             profile,
             full_edge,
@@ -358,7 +361,230 @@ def modify_edges(
 
     o = difference(obj, *to_cut)
 
+    if decorator is not None:
+        o = decorate_vertices(
+            obj,
+            o,
+            vertices,
+            inner_edges + outer_edges,
+            selected_edges,
+            decorator,
+            size=size,
+            overhang=overhang,
+            flip_on_top=flip_on_top,
+            segments=segments,
+        )
     return o.simplify()
+
+
+def decorate_vertices(
+    original,
+    modified,
+    vertices,
+    classified_edges,
+    selected_edges,
+    decorator,
+    *,
+    size,
+    overhang,
+    flip_on_top,
+    segments,
+):
+    """Replace selected three-edge corners using a registered decorator."""
+    func = _decorators[decorator]
+    incident = defaultdict(list)
+    for edge, length, _, _, _ in classified_edges:
+        for vertex in edge:
+            incident[vertex].append((edge, length))
+
+    corners = {
+        vertex: edges
+        for vertex, edges in incident.items()
+        if len(edges) == 3 and all(edge in selected_edges for edge, _ in edges)
+    }
+    is_builtin_corner_decorator = func in (_spherical_corner, _geodesic_corner)
+    if is_builtin_corner_decorator:
+        for vertex, edges in corners.items():
+            for edge, length in edges:
+                other = edge[0] if edge[1] == vertex else edge[1]
+                required = size * (2 if other in corners else 1)
+                if length + 1e-8 * max(1.0, length) < required:
+                    raise ValidationError(
+                        "corner decoration regions overlap or exceed an edge"
+                    )
+
+    cutters, patches = [], []
+    for vertex, edges in corners.items():
+        cutter, patch = func(
+            vertices[vertex],
+            tuple(selected_edges[edge] for edge, _ in edges),
+            original=original,
+            modified=modified,
+            size=size,
+            overhang=overhang,
+            flip_on_top=flip_on_top,
+            segments=segments,
+        )
+        cutters.append(cutter)
+        patches.append(patch)
+    if not cutters:
+        return modified
+    if is_builtin_corner_decorator:
+        for index, cutter in enumerate(cutters):
+            bounds = cutter.bounding_box()
+            for other in cutters[:index]:
+                other_bounds = other.bounding_box()
+                if (
+                    all(
+                        bounds[axis] < other_bounds[axis + 3]
+                        and other_bounds[axis] < bounds[axis + 3]
+                        for axis in range(3)
+                    )
+                    and intersect(cutter, other).volume() > 1e-8 * size**3
+                ):
+                    raise ValidationError("corner decoration regions overlap")
+    return union(difference(modified, *cutters), *patches)
+
+
+def _spherical_corner(
+    corner, edges, *, original, modified, size, overhang, flip_on_top, segments
+):
+    """Build the spherical corner replacement."""
+    return _rounded_corner(
+        corner,
+        edges,
+        original=original,
+        modified=modified,
+        size=size,
+        overhang=overhang,
+        flip_on_top=flip_on_top,
+        segments=segments,
+        ball_factory=sphere,
+    )
+
+
+def _geodesic_corner(
+    corner, edges, *, original, modified, size, overhang, flip_on_top, segments
+):
+    """Build the geodesic-sphere corner replacement."""
+    return _rounded_corner(
+        corner,
+        edges,
+        original=original,
+        modified=modified,
+        size=size,
+        overhang=overhang,
+        flip_on_top=flip_on_top,
+        segments=segments,
+        ball_factory=_half_geodesic_sphere,
+    )
+
+
+def _half_geodesic_sphere(radius, segments):
+    """Return the positive-X half of a geodesic sphere centered at the origin."""
+    half_space = cuboid((radius, 2 * radius, 2 * radius)).translate(
+        (0, -radius, -radius)
+    )
+    return intersect(geodesic_sphere(radius, segments), half_space)
+
+
+def _rounded_corner(
+    corner,
+    edges,
+    *,
+    original,
+    modified,
+    size,
+    overhang,
+    flip_on_top,
+    segments,
+    ball_factory,
+):
+    """Build a spherical or printable comma replacement for a corner."""
+    _validate_profile_dimensions(size, overhang)
+    normals = []
+    for edge, _ in edges:
+        for normal in edge[2:]:
+            if not any(Vec3.dot(normal, existing) > 1 - 1e-7 for existing in normals):
+                normals.append(normal)
+    if len(normals) != 3 or any(
+        abs(Vec3.dot(normals[i], normals[j])) > 1e-6
+        for i in range(len(normals))
+        for j in range(i)
+    ):
+        raise ValidationError(
+            "spherical and geodesic corners require three perpendicular faces"
+        )
+    all_fillet = all(profile == "fillet" for _, profile in edges)
+    horizontal = [normal for normal in normals if abs(abs(normal[2]) - 1) < 1e-6]
+    sides = sorted(normal for normal in normals if abs(normal[2]) < 1e-6)
+    if all_fillet:
+        axes = (
+            (*sides, horizontal[0])
+            if len(horizontal) == 1 and len(sides) == 2
+            else tuple(sorted(normals))
+        )
+    else:
+        if len(horizontal) != 1 or len(sides) != 2:
+            raise ValidationError(
+                "comma corners require a horizontal face and vertical sides"
+            )
+        side_edges = [
+            (edge, profile) for edge, profile in edges if _edge_position(edge) == "side"
+        ]
+        rim_edges = [
+            (edge, profile) for edge, profile in edges if _edge_position(edge) != "side"
+        ]
+        if (
+            len(side_edges) != 1
+            or side_edges[0][1] != "fillet"
+            or len(rim_edges) != 2
+            or any(profile != "comma" for _, profile in rim_edges)
+        ):
+            raise ValidationError(
+                "comma corners require fillet sides and two comma edges"
+            )
+        axes = (*sides, horizontal[0])
+    center = tuple(corner[i] - size * sum(axis[i] for axis in axes) for i in range(3))
+    matrix = tuple((axes[0][i], axes[1][i], axes[2][i], center[i]) for i in range(3))
+    corner_box = cube(size).transform(matrix)
+    if difference(corner_box, original).volume() > 1e-8 * size**3:
+        raise ValidationError("the corner region must be inside the original object")
+    shape = ball_factory(size, segments).transform(matrix)
+    if not all_fillet:
+        sqrt2 = math.sqrt(2)
+        taper = cone(
+            size * (1 - 1 / sqrt2),
+            size * (sqrt2 - 1),
+            size / sqrt2,
+            segments=segments,
+        )
+        if axes[2][2] > 0 and not flip_on_top:
+            # Keep the side-facing tapers inside the vertical fillet.
+            first = taper.rotate((0, -90, 0)).translate((size, 0, 0)).transform(matrix)
+            second = taper.rotate((90, 0, 0)).translate((0, size, 0)).transform(matrix)
+            shape = union(shape, intersect(union(first, second), modified))
+        else:
+            taper = taper.rotate((180, 0, 0)).translate((0, 0, size)).transform(matrix)
+            shape = union(shape, taper)
+    return corner_box, intersect(corner_box, shape, original)
+
+
+_decorators: dict[str, Callable[..., tuple[Obj3d, Obj3d]]] = {
+    "spherical": _spherical_corner,
+    "geodesic": _geodesic_corner,
+}
+
+
+def register_decorator_for_edge_modification(
+    decorator_name: str, func: Callable[..., tuple[Obj3d, Obj3d]]
+) -> None:
+    """Register or replace a named corner decorator."""
+    if not isinstance(decorator_name, str) or not decorator_name:
+        raise ValueError("decorator_name must be a non-empty string")
+    if not callable(func):
+        raise TypeError("decorator must be callable")
+    _decorators[decorator_name] = func
 
 
 def modify_edge(
@@ -627,7 +853,9 @@ def faceted_3d(edge, size=2.0, overhang=1e-5, flip_on_top=True, segments=-1):
     return _profile_cutter(edge, size, overhang, flip_on_top, (math.pi / 4,) * 2, 2)
 
 
-_profiles: dict[str, tuple[Callable[..., Obj3d] | None, Callable[..., Obj2d] | None]] = {
+_profiles: dict[
+    str, tuple[Callable[..., Obj3d] | None, Callable[..., Obj2d] | None]
+] = {
     "bevel": (bevel_3d, bevel_2d),
     "chamfer": (bevel_3d, bevel_2d),
     "comma": (comma_3d, comma_2d),

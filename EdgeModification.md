@@ -28,6 +28,33 @@ For an example inside Piecad, see
 [`rounded_cuboid`](https://briansturgill.github.io/Piecad/primitives_3d.html#piecad.primitives_3d.rounded_cuboid)
 and click **Expand source code**.
 
+## Round corners
+
+Add `decorator="spherical"` to round corners where three selected edges meet.
+Use `decorator="geodesic"` for a faceted version built from half geodesic
+spheres:
+
+```python
+box = cuboid((24, 24, 24)).modify_edges(
+    "fillet", size=6, decorator="spherical"
+)
+
+geodesic_box = cuboid((24, 24, 24)).modify_edges(
+    "fillet", size=6, decorator="geodesic"
+)
+```
+
+Both decorators replace a corner with a rounded patch. The geodesic decorator
+uses the positive half of a geodesic sphere before clipping it to the corner.
+For comma edges, both add a 45-degree slope, including when `flip_on_top` is
+`False`. They support filleted sides and fillet or comma top and bottom edges,
+not bevel, sawtooth, or faceted edges. Comma corners must have a horizontal
+face and vertical sides. All three faces must meet at right angles, and corner
+regions must not overlap. Only corners whose three edges pass the
+`modify_edges` filters are changed. For either built-in decorator, `segments`
+is rounded up to at least 64 and to a multiple of 8 for both the edges and
+corners, to reduce visible seams.
+
 ## Profiles
 
 - **bevel** or **chamfer**: a flat, 45-degree cut.
@@ -87,3 +114,19 @@ Use `None` instead of a function if the profile only works for straight edges
 or only for rims. A custom name used with `modify_edges` applies to top, side,
 and bottom; a tuple can mix it with other profiles. Registering an existing
 name replaces its functions. Built-in shortcut rules still apply.
+
+### Custom corner decorators
+
+Register a function with `register_decorator_for_edge_modification(name, func)`,
+then pass its name as `decorator`. The function receives:
+
+- `corner`: the original vertex position.
+- `edges`: three `(edge, profile_name)` pairs. Each edge contains its two
+  endpoints followed by its two outward face normals.
+- Keyword arguments `original`, `modified`, `size`, `overhang`, `flip_on_top`,
+  and `segments`. `modified` has had its edges cut, but not its corners.
+
+Return `(remove, add)`, two `Obj3d` objects in world coordinates. Piecad removes
+all the returned regions from the modified object, then adds all replacements.
+The same `modified` object is passed to every corner function. Registering an
+existing name replaces its function.
