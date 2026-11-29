@@ -51,6 +51,8 @@ def register_decorator_for_edge_modification(
     followed by the keyword arguments `original`, `modified`, `size`,
     `overhang`, `flip_on_top`, and `segments`. It returns two world-space
     `Obj3d` objects: the region to remove and the replacement to add.
+    When `flip_on_top` is omitted, the decorator receives `False` if any
+    corner edge uses `comma`, and `True` otherwise.
     """
     from ._edge_modification import (
         register_decorator_for_edge_modification as _register,
@@ -72,6 +74,8 @@ def register_profile_for_edge_modification(
     `size`, `overhang`, and `segments`. Either function may be None, but not both. See
     [EdgeModification.md](https://github.com/briansturgill/Piecad/blob/main/EdgeModification.md)
     for profile geometry and an example.
+    When `flip_on_top` is omitted, 3D profiles receive `False` for `comma`
+    and `True` for other profile names.
     """
     from ._edge_modification import register_profile_for_edge_modification as _register
 

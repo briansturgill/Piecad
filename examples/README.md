@@ -42,9 +42,6 @@
 * [kid_nail.py](kid_nail.py)
     -  Create two different sized "nails" that go into holes on a kid's workbench.
 
-* [manifold_smoothing_demo.py](manifold_smoothing_demo.py)
-    -  Compare Manifold smoothing and refinement using the Piecad viewer.
-
 * [moon_lithophane.py](moon_lithophane.py)
     -  Make a lithophane from a NASA photo of both sides of the moon.
 

@@ -495,7 +495,9 @@ def rounded_cuboid(
         return Obj3d()
     x, y, z = size
     o = cuboid(size)
-    o = o.modify_edges(mod_type=mod_type, size=rounding_radius, segments=segments)
+    o = o.modify_edges(
+        mod_type=mod_type, size=rounding_radius, segments=segments, decorator="geodesic"
+    )
     if center:
         o = o.translate((-x / 2.0, -y / 2.0, -z / 2.0))
     return o

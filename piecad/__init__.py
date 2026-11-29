@@ -313,7 +313,7 @@ class Obj3d:
         size: float = 4.0,
         min_edge_length: float = 2.0,
         overhang: float = 1e-5,
-        flip_on_top: bool = True,
+        flip_on_top: bool | None = None,
         segments: int = -1,
     ) -> Obj3d:
         """
@@ -385,7 +385,7 @@ class Obj3d:
         include: list[tuple[float, float, float, float, float, float]] = None,
         exclude: list[tuple[float, float, float, float, float, float]] = None,
         overhang: float = 1e-5,
-        flip_on_top: bool = True,
+        flip_on_top: bool | None = None,
         segments: int = -1,
         decorator: str | None = None,
     ) -> Obj3d:
@@ -446,9 +446,11 @@ class Obj3d:
         rarely needs changing.
 
         The `flip_on_top` parameter affects only the asymmetric `comma`,
-        `triple_bevel`, and `sawtooth` profiles. When `True` (the default), the
-        profile is mirrored on top-facing edges (where neither adjacent
-        normal points down and at least one points up).
+        `triple_bevel`, and `sawtooth` profiles. When `True`, the profile is
+        mirrored on top-facing edges (where neither adjacent normal points
+        down and at least one points up). If omitted, it defaults to `False`
+        for `comma` and `True` for other profiles. For a profile tuple, the
+        default is selected independently for each edge.
 
         The `segments` parameter controls the resolution of curved cutter
         arcs, such as the fillet cylinder; `-1` uses the configured default.

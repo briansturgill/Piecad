@@ -24,6 +24,11 @@ such as `("bevel", "fillet", "comma")`. Some built-in names are shortcuts:
 `"fillet"` means `("fillet", "fillet", "comma")`, and `"comma"`, `"triple_bevel"`,
 and `"sawtooth"` use `"fillet"` on the sides.
 
+For straight edges, `flip_on_top` mirrors asymmetric profiles on top-facing
+edges. If omitted, it is `False` for `comma` and `True` for other profiles.
+In a tuple, the default is chosen for each edge's profile; pass an explicit
+boolean to override it for all profiles.
+
 For an example inside Piecad, see
 [`rounded_cuboid`](https://briansturgill.github.io/Piecad/primitives_3d.html#piecad.primitives_3d.rounded_cuboid)
 and click **Expand source code**.
@@ -124,6 +129,8 @@ then pass its name as `decorator`. The function receives:
   endpoints followed by its two outward face normals.
 - Keyword arguments `original`, `modified`, `size`, `overhang`, `flip_on_top`,
   and `segments`. `modified` has had its edges cut, but not its corners.
+  When `flip_on_top` is omitted, the decorator receives `False` if any of the
+  corner's edges use `comma`, and `True` otherwise.
 
 Return `(remove, add)`, two `Obj3d` objects in world coordinates. Piecad removes
 all the returned regions from the modified object, then adds all replacements.

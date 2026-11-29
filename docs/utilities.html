@@ -163,6 +163,7 @@ el.replaceWith(d);
     | GLB         |   .glb       |
     | GLTF        |   .gltf      |
     | OBJ         |   .obj       |
+    | OFF         |   .off       |
     | PLY         |   .ply       |
     | STL         |   .stl_ascii |
     | STL binary  |   .stl       |
@@ -171,6 +172,15 @@ el.replaceWith(d);
 
     3MF build items and components are imported as geometry. Coordinates are
     kept in the file&#39;s units; colors and materials are not imported.
+
+    OBJ imports preserve flat MTL diffuse colors on faces. Texture images and
+    transparency are not imported. Materials without a supported color use
+    the default color. Only one material library is supported; unsupported
+    or missing material data produces a warning.
+
+    OFF imports preserve flat face colors. Vertex colors and transparency are
+    not imported. Polygon faces use Trimesh&#39;s fan triangulation, which may
+    produce incorrect results for concave faces.
 
     For 2D, SVG (.svg) and DXF (.dxf) files are loaded with even-odd fill.
     SVG coordinates are used as-is and open SVG subpaths are implicitly closed.
@@ -197,6 +207,18 @@ el.replaceWith(d);
         else:
             result = Path.from_dxf(filename).to_obj2d()
         return result.center() if center else result
+    if ext.lower() == &#34;obj&#34;:
+        from ._obj import load_obj as _load_obj
+
+        result = _load_obj(filename)
+        if result is not None:
+            return result.center() if center else result
+    if ext.lower() == &#34;off&#34;:
+        from ._off import load_off as _load_off
+
+        result = _load_off(filename)
+        if result is not None:
+            return result.center() if center else result
     if ext.lower() == &#34;3mf&#34;:
         mesh = _load_3mf_mesh(filename)
     else:
@@ -237,6 +259,10 @@ el.replaceWith(d);
 <td style="text-align: center;">.obj</td>
 </tr>
 <tr>
+<td style="text-align: left;">OFF</td>
+<td style="text-align: center;">.off</td>
+</tr>
+<tr>
 <td style="text-align: left;">PLY</td>
 <td style="text-align: center;">.ply</td>
 </tr>
@@ -253,6 +279,13 @@ el.replaceWith(d);
 <p>(See [<a href="https://github/mikedh/trimesh]">https://github/mikedh/trimesh]</a> for more formats.)</p>
 <p>3MF build items and components are imported as geometry. Coordinates are
 kept in the file's units; colors and materials are not imported.</p>
+<p>OBJ imports preserve flat MTL diffuse colors on faces. Texture images and
+transparency are not imported. Materials without a supported color use
+the default color. Only one material library is supported; unsupported
+or missing material data produces a warning.</p>
+<p>OFF imports preserve flat face colors. Vertex colors and transparency are
+not imported. Polygon faces use Trimesh's fan triangulation, which may
+produce incorrect results for concave faces.</p>
 <p>For 2D, SVG (.svg) and DXF (.dxf) files are loaded with even-odd fill.
 SVG coordinates are used as-is and open SVG subpaths are implicitly closed.
 Only explicitly closed DXF polylines are filled. SVG and DXF imports
@@ -353,6 +386,8 @@ returned.</p></div>
     followed by the keyword arguments `original`, `modified`, `size`,
     `overhang`, `flip_on_top`, and `segments`. It returns two world-space
     `Obj3d` objects: the region to remove and the replacement to add.
+    When `flip_on_top` is omitted, the decorator receives `False` if any
+    corner edge uses `comma`, and `True` otherwise.
     &#34;&#34;&#34;
     from ._edge_modification import (
         register_decorator_for_edge_modification as _register,
@@ -364,7 +399,9 @@ returned.</p></div>
 <p>The function receives a corner and its three <code>(edge, profile)</code> pairs,
 followed by the keyword arguments <code>original</code>, <code>modified</code>, <code>size</code>,
 <code>overhang</code>, <code>flip_on_top</code>, and <code>segments</code>. It returns two world-space
-<code>Obj3d</code> objects: the region to remove and the replacement to add.</p></div>
+<code>Obj3d</code> objects: the region to remove and the replacement to add.
+When <code>flip_on_top</code> is omitted, the decorator receives <code>False</code> if any
+corner edge uses <code>comma</code>, and <code>True</code> otherwise.</p></div>
 </dd>
 <dt id="piecad.utilities.register_profile_for_edge_modification"><code class="name flex">
 <span>def <span class="ident">register_profile_for_edge_modification</span></span>(<span>profile_name: str,<br>func_3d: Callable[..., <a title="piecad.Obj3d" href="index.html#piecad.Obj3d">Obj3d</a>] | None,<br>func_2d: Callable[..., <a title="piecad.Obj2d" href="index.html#piecad.Obj2d">Obj2d</a>] | None) ‑> None</span>
@@ -387,6 +424,8 @@ followed by the keyword arguments <code>original</code>, <code>modified</code>, 
     `size`, `overhang`, and `segments`. Either function may be None, but not both. See
     [EdgeModification.md](https://github.com/briansturgill/Piecad/blob/main/EdgeModification.md)
     for profile geometry and an example.
+    When `flip_on_top` is omitted, 3D profiles receive `False` for `comma`
+    and `True` for other profile names.
     &#34;&#34;&#34;
     from ._edge_modification import register_profile_for_edge_modification as _register
 
@@ -398,7 +437,9 @@ followed by the keyword arguments <code>original</code>, <code>modified</code>, 
 on X=0, with its cross-section in local Y/Z. The 2D function receives
 <code>size</code>, <code>overhang</code>, and <code>segments</code>. Either function may be None, but not both. See
 <a href="https://github.com/briansturgill/Piecad/blob/main/EdgeModification.md">EdgeModification.md</a>
-for profile geometry and an example.</p></div>
+for profile geometry and an example.
+When <code>flip_on_top</code> is omitted, 3D profiles receive <code>False</code> for <code>comma</code>
+and <code>True</code> for other profile names.</p></div>
 </dd>
 <dt id="piecad.utilities.save"><code class="name flex">
 <span>def <span class="ident">save</span></span>(<span>filename: str,<br>*objs: <a title="piecad.Obj2d" href="index.html#piecad.Obj2d">Obj2d</a> | <a title="piecad.Obj3d" href="index.html#piecad.Obj3d">Obj3d</a>) ‑> None</span>
@@ -432,6 +473,7 @@ for profile geometry and an example.</p></div>
     | GLB         |   .glb       |
     | GLTF        |   .gltf      |
     | OBJ         |   .obj       |
+    | OFF         |   .off       |
     | PLY         |   .ply       |
     | STL         |   .stl_ascii |
     | STL binary  |   .stl       |
@@ -439,7 +481,10 @@ for profile geometry and an example.</p></div>
     \\(See [https://github/mikedh/trimesh] for more formats.\\)
 
     For 2D, the SVG (.svg) and DXF (.dxf) formats are available.
-    OBJ, GLB, and GLTF exports do not include colors. Use 3MF or PLY for colors.
+    OBJ exports include an accompanying MTL file when any exported face has
+    an explicit color. Keep the OBJ and MTL files together. GLB and GLTF
+    exports do not include colors. OFF exports include flat face colors when
+    any exported face has an explicit color.
     When saving multiple 3D objects to 3MF, each is a separate build item.
     &#34;&#34;&#34;
 
@@ -450,6 +495,16 @@ for profile geometry and an example.</p></div>
     dot_idx = filename.rindex(&#34;.&#34;)
     ext = filename[dot_idx + 1 :]
     if type(objs[0]) == Obj3d:
+        if ext.lower() == &#34;off&#34;:
+            from ._off import save_off as _save_off
+
+            _save_off(filename, objs)
+            return
+        if ext.lower() == &#34;obj&#34;:
+            from ._obj import save_obj as _save_obj
+
+            if _save_obj(filename, objs, _face_colors):
+                return
         if ext.lower() == &#34;3mf&#34;:
             _export_3mf(
                 filename,
@@ -573,6 +628,10 @@ If you want a file saved in the current directory, prepend <code>'./'</code> or 
 <td style="text-align: center;">.obj</td>
 </tr>
 <tr>
+<td style="text-align: left;">OFF</td>
+<td style="text-align: center;">.off</td>
+</tr>
+<tr>
 <td style="text-align: left;">PLY</td>
 <td style="text-align: center;">.ply</td>
 </tr>
@@ -588,7 +647,10 @@ If you want a file saved in the current directory, prepend <code>'./'</code> or 
 </table>
 <p>(See [<a href="https://github/mikedh/trimesh]">https://github/mikedh/trimesh]</a> for more formats.)</p>
 <p>For 2D, the SVG (.svg) and DXF (.dxf) formats are available.
-OBJ, GLB, and GLTF exports do not include colors. Use 3MF or PLY for colors.
+OBJ exports include an accompanying MTL file when any exported face has
+an explicit color. Keep the OBJ and MTL files together. GLB and GLTF
+exports do not include colors. OFF exports include flat face colors when
+any exported face has an explicit color.
 When saving multiple 3D objects to 3MF, each is a separate build item.</p></div>
 </dd>
 <dt id="piecad.utilities.sign"><code class="name flex">

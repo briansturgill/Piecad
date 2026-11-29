@@ -278,7 +278,7 @@ def modify_edges(
     include: list[tuple[float, float, float, float, float, float]] | None,
     exclude: list[tuple[float, float, float, float, float, float]] | None,
     overhang=1e-5,
-    flip_on_top=True,
+    flip_on_top: bool | None = None,
     segments: int = -1,
     decorator: str | None = None,
 ) -> Obj3d:
@@ -415,6 +415,9 @@ def decorate_vertices(
 
     cutters, patches = [], []
     for vertex, edges in corners.items():
+        corner_flip = flip_on_top
+        if corner_flip is None:
+            corner_flip = all(selected_edges[edge][1] != "comma" for edge, _ in edges)
         cutter, patch = func(
             vertices[vertex],
             tuple(selected_edges[edge] for edge, _ in edges),
@@ -422,7 +425,7 @@ def decorate_vertices(
             modified=modified,
             size=size,
             overhang=overhang,
-            flip_on_top=flip_on_top,
+            flip_on_top=corner_flip,
             segments=segments,
         )
         cutters.append(cutter)
@@ -597,7 +600,7 @@ def modify_edge(
     ],
     size: float,
     overhang=1e-5,
-    flip_on_top=True,
+    flip_on_top: bool | None = None,
     segments: int = -1,
 ) -> Obj3d:
     """
@@ -772,7 +775,7 @@ def comma_2d(size=2.0, overhang=1e-5, segments=-1):
     return _cutter_profile(comma_3d, size, overhang, segments)
 
 
-def comma_3d(edge, size=2.0, overhang=1e-5, flip_on_top=True, segments=-1):
+def comma_3d(edge, size=2.0, overhang=1e-5, flip_on_top=False, segments=-1):
     """Build a printable fillet, optionally flipping it on top-facing edges.
 
     Top-facing means neither outward normal points down and at least one points
@@ -880,10 +883,19 @@ def register_profile_for_edge_modification(
     _profiles[profile_name] = (func_3d, func_2d)
 
 
-def make_cutter(mod_type, edge, size=2.0, overhang=1e-5, flip_on_top=True, segments=-1):
+def make_cutter(
+    mod_type,
+    edge,
+    size=2.0,
+    overhang=1e-5,
+    flip_on_top: bool | None = None,
+    segments=-1,
+):
     profile_func = _profiles.get(mod_type, (None, None))[0]
     if profile_func is None:
         raise ValueError(f"Unknown cutter type: {mod_type}")
+    if flip_on_top is None:
+        flip_on_top = mod_type != "comma"
     return profile_func(
         edge, size=size, overhang=overhang, flip_on_top=flip_on_top, segments=segments
     )

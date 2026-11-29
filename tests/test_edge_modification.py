@@ -440,6 +440,61 @@ def test_modify_edge_honors_flip_on_top():
     assert difference(flipped, unflipped).volume() > 1e-6
 
 
+@pytest.mark.parametrize(
+    ("mod_type", "default_flip"),
+    [("comma", False), ("sawtooth", True), ("triple_bevel", True)],
+)
+def test_flip_on_top_default_depends_on_profile(mod_type, default_flip):
+    block = cuboid((10, 10, 10))
+    top_edge = ((0, 0, 10), (10, 0, 10))
+    top = [(-0.1, -0.1, 9.9, 10.1, 0.1, 10.1)]
+
+    default = block.modify_edge(top_edge, mod_type, size=0.5)
+    expected = block.modify_edge(top_edge, mod_type, size=0.5, flip_on_top=default_flip)
+    opposite = block.modify_edge(
+        top_edge, mod_type, size=0.5, flip_on_top=not default_flip
+    )
+    assert difference(default, expected).volume() == pytest.approx(0, abs=1e-8)
+    assert difference(expected, default).volume() == pytest.approx(0, abs=1e-8)
+    assert difference(default, opposite).volume() > 1e-6
+
+    mixed = block.modify_edges((mod_type, "fillet", "comma"), size=0.5, include=top)
+    assert difference(mixed, expected).volume() == pytest.approx(0, abs=1e-8)
+    assert difference(expected, mixed).volume() == pytest.approx(0, abs=1e-8)
+
+
+@pytest.mark.parametrize("decorator", ["spherical", "geodesic"])
+def test_comma_default_flip_reaches_corner_decorators(decorator):
+    block = cuboid((10, 10, 10))
+    default = block.modify_edges("comma", size=1, decorator=decorator)
+    expected = block.modify_edges(
+        "comma", size=1, decorator=decorator, flip_on_top=False
+    )
+    flipped = block.modify_edges("comma", size=1, decorator=decorator, flip_on_top=True)
+
+    assert difference(default, expected).volume() == pytest.approx(0, abs=1e-8)
+    assert difference(expected, default).volume() == pytest.approx(0, abs=1e-8)
+    assert difference(default, flipped).volume() > 1e-6
+
+
+def test_custom_corner_decorator_receives_profile_default(monkeypatch):
+    from piecad._edge_modification import _decorators
+
+    calls = []
+
+    def decorator(corner, edges, **kwargs):
+        calls.append((corner, kwargs["flip_on_top"]))
+        return Obj3d(), Obj3d()
+
+    monkeypatch.setitem(_decorators, "test_flip_default", decorator)
+    cuboid((10, 10, 10)).modify_edges(
+        ("comma", "fillet", "fillet"), size=1, decorator="test_flip_default"
+    )
+
+    assert len(calls) == 8
+    assert all(flip == (corner[2] == 0) for corner, flip in calls)
+
+
 def test_overhang_parameter_reaches_all_modify_methods():
     block = cuboid((10, 10, 10))
     can = cylinder(10, 10)

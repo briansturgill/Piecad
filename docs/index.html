@@ -1692,7 +1692,7 @@ maintain the same size ratio between the two sizes.</p>
         size: float = 4.0,
         min_edge_length: float = 2.0,
         overhang: float = 1e-5,
-        flip_on_top: bool = True,
+        flip_on_top: bool | None = None,
         segments: int = -1,
     ) -&gt; Obj3d:
         &#34;&#34;&#34;
@@ -1764,7 +1764,7 @@ maintain the same size ratio between the two sizes.</p>
         include: list[tuple[float, float, float, float, float, float]] = None,
         exclude: list[tuple[float, float, float, float, float, float]] = None,
         overhang: float = 1e-5,
-        flip_on_top: bool = True,
+        flip_on_top: bool | None = None,
         segments: int = -1,
         decorator: str | None = None,
     ) -&gt; Obj3d:
@@ -1825,9 +1825,11 @@ maintain the same size ratio between the two sizes.</p>
         rarely needs changing.
 
         The `flip_on_top` parameter affects only the asymmetric `comma`,
-        `triple_bevel`, and `sawtooth` profiles. When `True` (the default), the
-        profile is mirrored on top-facing edges (where neither adjacent
-        normal points down and at least one points up).
+        `triple_bevel`, and `sawtooth` profiles. When `True`, the profile is
+        mirrored on top-facing edges (where neither adjacent normal points
+        down and at least one points up). If omitted, it defaults to `False`
+        for `comma` and `True` for other profiles. For a profile tuple, the
+        default is selected independently for each edge.
 
         The `segments` parameter controls the resolution of curved cutter
         arcs, such as the fillet cylinder; `-1` uses the configured default.
@@ -2569,7 +2571,7 @@ the cutter's revolution, which always matches the rim's own
 segmentation.</p></div>
 </dd>
 <dt id="piecad.Obj3d.modify_edge"><code class="name flex">
-<span>def <span class="ident">modify_edge</span></span>(<span>self,<br>edge: tuple[tuple[float, float, float], tuple[float, float, float]],<br>mod_type: str,<br>size: float = 4.0,<br>min_edge_length: float = 2.0,<br>overhang: float = 1e-05,<br>flip_on_top: bool = True,<br>segments: int = -1) ‑> <a title="piecad.Obj3d" href="#piecad.Obj3d">Obj3d</a></span>
+<span>def <span class="ident">modify_edge</span></span>(<span>self,<br>edge: tuple[tuple[float, float, float], tuple[float, float, float]],<br>mod_type: str,<br>size: float = 4.0,<br>min_edge_length: float = 2.0,<br>overhang: float = 1e-05,<br>flip_on_top: bool | None = None,<br>segments: int = -1) ‑> <a title="piecad.Obj3d" href="#piecad.Obj3d">Obj3d</a></span>
 </code></dt>
 <dd>
 <details class="source">
@@ -2583,7 +2585,7 @@ segmentation.</p></div>
     size: float = 4.0,
     min_edge_length: float = 2.0,
     overhang: float = 1e-5,
-    flip_on_top: bool = True,
+    flip_on_top: bool | None = None,
     segments: int = -1,
 ) -&gt; Obj3d:
     &#34;&#34;&#34;
@@ -2660,7 +2662,7 @@ See modify_circular_edges() for handling circular edges specifically.</p>
 same meaning as in <code>modify_edges</code>.</p></div>
 </dd>
 <dt id="piecad.Obj3d.modify_edges"><code class="name flex">
-<span>def <span class="ident">modify_edges</span></span>(<span>self,<br>mod_type: str | tuple[str, str, str],<br>size: float = 4.0,<br>min_edge_length: float = 2.0,<br>angle_range: tuple[float, float] = (85, 95),<br>include: list[tuple[float, float, float, float, float, float]] = None,<br>exclude: list[tuple[float, float, float, float, float, float]] = None,<br>overhang: float = 1e-05,<br>flip_on_top: bool = True,<br>segments: int = -1,<br>decorator: str | None = None) ‑> <a title="piecad.Obj3d" href="#piecad.Obj3d">Obj3d</a></span>
+<span>def <span class="ident">modify_edges</span></span>(<span>self,<br>mod_type: str | tuple[str, str, str],<br>size: float = 4.0,<br>min_edge_length: float = 2.0,<br>angle_range: tuple[float, float] = (85, 95),<br>include: list[tuple[float, float, float, float, float, float]] = None,<br>exclude: list[tuple[float, float, float, float, float, float]] = None,<br>overhang: float = 1e-05,<br>flip_on_top: bool | None = None,<br>segments: int = -1,<br>decorator: str | None = None) ‑> <a title="piecad.Obj3d" href="#piecad.Obj3d">Obj3d</a></span>
 </code></dt>
 <dd>
 <details class="source">
@@ -2676,7 +2678,7 @@ same meaning as in <code>modify_edges</code>.</p></div>
     include: list[tuple[float, float, float, float, float, float]] = None,
     exclude: list[tuple[float, float, float, float, float, float]] = None,
     overhang: float = 1e-5,
-    flip_on_top: bool = True,
+    flip_on_top: bool | None = None,
     segments: int = -1,
     decorator: str | None = None,
 ) -&gt; Obj3d:
@@ -2737,9 +2739,11 @@ same meaning as in <code>modify_edges</code>.</p></div>
     rarely needs changing.
 
     The `flip_on_top` parameter affects only the asymmetric `comma`,
-    `triple_bevel`, and `sawtooth` profiles. When `True` (the default), the
-    profile is mirrored on top-facing edges (where neither adjacent
-    normal points down and at least one points up).
+    `triple_bevel`, and `sawtooth` profiles. When `True`, the profile is
+    mirrored on top-facing edges (where neither adjacent normal points
+    down and at least one points up). If omitted, it defaults to `False`
+    for `comma` and `True` for other profiles. For a profile tuple, the
+    default is selected independently for each edge.
 
     The `segments` parameter controls the resolution of curved cutter
     arcs, such as the fillet cylinder; `-1` uses the configured default.
@@ -2878,9 +2882,11 @@ The exclude list always takes precedence over the include list.</p>
 adjacent faces to avoid artifacts between coplanar surfaces; it
 rarely needs changing.</p>
 <p>The <code>flip_on_top</code> parameter affects only the asymmetric <code>comma</code>,
-<code>triple_bevel</code>, and <code>sawtooth</code> profiles. When <code>True</code> (the default), the
-profile is mirrored on top-facing edges (where neither adjacent
-normal points down and at least one points up).</p>
+<code>triple_bevel</code>, and <code>sawtooth</code> profiles. When <code>True</code>, the profile is
+mirrored on top-facing edges (where neither adjacent normal points
+down and at least one points up). If omitted, it defaults to <code>False</code>
+for <code>comma</code> and <code>True</code> for other profiles. For a profile tuple, the
+default is selected independently for each edge.</p>
 <p>The <code>segments</code> parameter controls the resolution of curved cutter
 arcs, such as the fillet cylinder; <code>-1</code> uses the configured default.</p>
 <p>Set <code>decorator="spherical"</code> or <code>decorator="geodesic"</code> to round selected
