@@ -1780,7 +1780,7 @@ maintain the same size ratio between the two sizes.</p>
         - &#34;bevel&#34;: (&#34;bevel&#34;, &#34;bevel&#34;, &#34;bevel&#34;)
         - &#34;chamfer&#34;: (&#34;chamfer&#34;, &#34;chamfer&#34;, &#34;chamfer&#34;)
         - &#34;comma&#34;: (&#34;comma&#34;, &#34;fillet&#34;, &#34;comma&#34;)
-        - &#34;faceted&#34;: (&#34;faceted&#34;, &#34;fillet&#34;, &#34;faceted&#34;)
+        - &#34;triple_bevel&#34;: (&#34;triple_bevel&#34;, &#34;fillet&#34;, &#34;triple_bevel&#34;)
         - &#34;sawtooth&#34;: (&#34;sawtooth&#34;, &#34;fillet&#34;, &#34;sawtooth&#34;)
         A user-registered profile name uses that profile for all three positions.
         See `register_profile_for_edge_modification`.
@@ -1789,7 +1789,7 @@ maintain the same size ratio between the two sizes.</p>
         - `fillet`: a rounded, circular profile.
         - `chamfer` or `bevel`: a straight 45-degree cut; these are aliases.
         - `comma`: a circular arc joined to a 45-degree tangent.
-        - `faceted`: two flat facets approximating a circular arc, joined to
+        - `triple_bevel`: two flat facets approximating a circular arc, joined to
           a 45-degree tangent.
         - `sawtooth`: an arc joined to a tangent whose transition angle varies
           periodically from 22.5 to 45 degrees along the edge.
@@ -1825,7 +1825,7 @@ maintain the same size ratio between the two sizes.</p>
         rarely needs changing.
 
         The `flip_on_top` parameter affects only the asymmetric `comma`,
-        `faceted`, and `sawtooth` profiles. When `True` (the default), the
+        `triple_bevel`, and `sawtooth` profiles. When `True` (the default), the
         profile is mirrored on top-facing edges (where neither adjacent
         normal points down and at least one points up).
 
@@ -1859,7 +1859,7 @@ maintain the same size ratio between the two sizes.</p>
             &#34;bevel&#34;: (&#34;bevel&#34;, &#34;bevel&#34;, &#34;bevel&#34;),
             &#34;chamfer&#34;: (&#34;chamfer&#34;, &#34;chamfer&#34;, &#34;chamfer&#34;),
             &#34;comma&#34;: (&#34;comma&#34;, &#34;fillet&#34;, &#34;comma&#34;),
-            &#34;faceted&#34;: (&#34;faceted&#34;, &#34;fillet&#34;, &#34;faceted&#34;),
+            &#34;triple_bevel&#34;: (&#34;triple_bevel&#34;, &#34;fillet&#34;, &#34;triple_bevel&#34;),
             &#34;sawtooth&#34;: (&#34;sawtooth&#34;, &#34;fillet&#34;, &#34;sawtooth&#34;),
         }
         if isinstance(mod_type, str):
@@ -2692,7 +2692,7 @@ same meaning as in <code>modify_edges</code>.</p></div>
     - &#34;bevel&#34;: (&#34;bevel&#34;, &#34;bevel&#34;, &#34;bevel&#34;)
     - &#34;chamfer&#34;: (&#34;chamfer&#34;, &#34;chamfer&#34;, &#34;chamfer&#34;)
     - &#34;comma&#34;: (&#34;comma&#34;, &#34;fillet&#34;, &#34;comma&#34;)
-    - &#34;faceted&#34;: (&#34;faceted&#34;, &#34;fillet&#34;, &#34;faceted&#34;)
+    - &#34;triple_bevel&#34;: (&#34;triple_bevel&#34;, &#34;fillet&#34;, &#34;triple_bevel&#34;)
     - &#34;sawtooth&#34;: (&#34;sawtooth&#34;, &#34;fillet&#34;, &#34;sawtooth&#34;)
     A user-registered profile name uses that profile for all three positions.
     See `register_profile_for_edge_modification`.
@@ -2701,7 +2701,7 @@ same meaning as in <code>modify_edges</code>.</p></div>
     - `fillet`: a rounded, circular profile.
     - `chamfer` or `bevel`: a straight 45-degree cut; these are aliases.
     - `comma`: a circular arc joined to a 45-degree tangent.
-    - `faceted`: two flat facets approximating a circular arc, joined to
+    - `triple_bevel`: two flat facets approximating a circular arc, joined to
       a 45-degree tangent.
     - `sawtooth`: an arc joined to a tangent whose transition angle varies
       periodically from 22.5 to 45 degrees along the edge.
@@ -2737,7 +2737,7 @@ same meaning as in <code>modify_edges</code>.</p></div>
     rarely needs changing.
 
     The `flip_on_top` parameter affects only the asymmetric `comma`,
-    `faceted`, and `sawtooth` profiles. When `True` (the default), the
+    `triple_bevel`, and `sawtooth` profiles. When `True` (the default), the
     profile is mirrored on top-facing edges (where neither adjacent
     normal points down and at least one points up).
 
@@ -2771,7 +2771,7 @@ same meaning as in <code>modify_edges</code>.</p></div>
         &#34;bevel&#34;: (&#34;bevel&#34;, &#34;bevel&#34;, &#34;bevel&#34;),
         &#34;chamfer&#34;: (&#34;chamfer&#34;, &#34;chamfer&#34;, &#34;chamfer&#34;),
         &#34;comma&#34;: (&#34;comma&#34;, &#34;fillet&#34;, &#34;comma&#34;),
-        &#34;faceted&#34;: (&#34;faceted&#34;, &#34;fillet&#34;, &#34;faceted&#34;),
+        &#34;triple_bevel&#34;: (&#34;triple_bevel&#34;, &#34;fillet&#34;, &#34;triple_bevel&#34;),
         &#34;sawtooth&#34;: (&#34;sawtooth&#34;, &#34;fillet&#34;, &#34;sawtooth&#34;),
     }
     if isinstance(mod_type, str):
@@ -2841,7 +2841,7 @@ A single string is a short hand for a profile that is commonly used.
 - "bevel": ("bevel", "bevel", "bevel")
 - "chamfer": ("chamfer", "chamfer", "chamfer")
 - "comma": ("comma", "fillet", "comma")
-- "faceted": ("faceted", "fillet", "faceted")
+- "triple_bevel": ("triple_bevel", "fillet", "triple_bevel")
 - "sawtooth": ("sawtooth", "fillet", "sawtooth")
 A user-registered profile name uses that profile for all three positions.
 See <code>register_profile_for_edge_modification</code>.</p>
@@ -2849,7 +2849,7 @@ See <code>register_profile_for_edge_modification</code>.</p>
 - <code>fillet</code>: a rounded, circular profile.
 - <code>chamfer</code> or <code>bevel</code>: a straight 45-degree cut; these are aliases.
 - <code>comma</code>: a circular arc joined to a 45-degree tangent.
-- <code>faceted</code>: two flat facets approximating a circular arc, joined to
+- <code>triple_bevel</code>: two flat facets approximating a circular arc, joined to
 a 45-degree tangent.
 - <code>sawtooth</code>: an arc joined to a tangent whose transition angle varies
 periodically from 22.5 to 45 degrees along the edge.</p>
@@ -2878,7 +2878,7 @@ The exclude list always takes precedence over the include list.</p>
 adjacent faces to avoid artifacts between coplanar surfaces; it
 rarely needs changing.</p>
 <p>The <code>flip_on_top</code> parameter affects only the asymmetric <code>comma</code>,
-<code>faceted</code>, and <code>sawtooth</code> profiles. When <code>True</code> (the default), the
+<code>triple_bevel</code>, and <code>sawtooth</code> profiles. When <code>True</code> (the default), the
 profile is mirrored on top-facing edges (where neither adjacent
 normal points down and at least one points up).</p>
 <p>The <code>segments</code> parameter controls the resolution of curved cutter

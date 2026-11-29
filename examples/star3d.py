@@ -82,5 +82,6 @@ if __name__ == "__main__":
     st3d = star3d(5, 60)
     save("star_3d.3mf", st3d)
     save("star_3d.obj", st3d)
+    save("star_3d.off", st3d)
     view(st3d)
     view_all_now()

@@ -6,6 +6,8 @@ import sys
 import warnings as warning_module
 import xml.etree.ElementTree as ET
 import zipfile
+from pathlib import PurePath
+
 import ezdxf
 import manifold3d
 import pytest
@@ -21,6 +23,14 @@ IMAGE = os.path.join(os.path.dirname(__file__), "..", "examples", "moon_lithopha
 def save_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("PIECAD_SAVE_DIR", str(tmp_path))
     return tmp_path
+
+
+@pytest.fixture
+def star3d(monkeypatch):
+    monkeypatch.syspath_prepend(str(PurePath(__file__).parent.parent / "examples"))
+    from star3d import star3d
+
+    return star3d
 
 
 def test_lithophane_from_image():
@@ -81,9 +91,133 @@ def _manifold_triangle_colors(obj):
     )
 
 
-def test_obj_star_face_colors_round_trip(tmp_path):
-    from examples.star3d import star3d
+def test_off_star_face_color_round_trip(tmp_path, star3d):
+    source = star3d(5, 60)
+    filename = tmp_path / "star.OFF"
+    save(str(filename), source)
+    lines = filename.read_text().splitlines()
+    vertex_count, face_count, _ = map(int, lines[1].split())
+    vertices = [tuple(map(float, line.split())) for line in lines[2 : 2 + vertex_count]]
+    face_lines = [line.split() for line in lines[2 + vertex_count :]]
+    assert len(face_lines) == face_count
+    assert all(len(line) == 7 and line[0] == "3" for line in face_lines)
+    faces = [tuple(map(int, line[1:4])) for line in face_lines]
+    colors = [tuple(map(int, line[4:7])) for line in face_lines]
+    assert set(colors) == {(255, 215, 0), (0, 0, 255)}
+    assert utilities.trimesh.Trimesh(vertices, faces, process=False).is_watertight
+    assert _triangle_colors(vertices, faces, colors) == _manifold_triangle_colors(
+        source
+    )
+    restored = load(str(filename))
+    assert restored.volume() == pytest.approx(source.volume())
+    assert _manifold_triangle_colors(restored) == _manifold_triangle_colors(source)
+    assert load(str(filename), center=True).bounding_box() == pytest.approx(
+        source.center().bounding_box()
+    )
 
+
+def test_off_multiple_objects_and_default_faces(tmp_path):
+    filename = tmp_path / "mixed.off"
+    first = union(cube(2).color("red"), cube(2).translate((4, 0, 0)))
+    second = cube(2).translate((8, 0, 0)).color("blue")
+    save(str(filename), Obj3d(), first, second)
+    restored = load(str(filename))
+    assert restored.volume() == pytest.approx(24)
+    assert _manifold_triangle_colors(restored) == (
+        _manifold_triangle_colors(first) | _manifold_triangle_colors(second)
+    )
+    cut = difference(restored, cube(1).translate((1.5, 0.5, 0.5)))
+    save(str(filename), cut)
+    assert _manifold_triangle_colors(load(str(filename))) == _manifold_triangle_colors(
+        cut
+    )
+
+
+def test_off_uncolored_export_and_multiple_objects(tmp_path):
+    filename = tmp_path / "plain.off"
+    save(str(filename), cube(2), cube(2).translate((4, 0, 0)))
+    lines = filename.read_text().splitlines()
+    vertex_count, face_count, _ = map(int, lines[1].split())
+    assert len(lines[2 + vertex_count :]) == face_count
+    assert all(len(line.split()) == 4 for line in lines[2 + vertex_count :])
+    assert load(str(filename)).volume() == pytest.approx(16)
+
+
+def test_off_import_colored_mixed_polygons(tmp_path):
+    filename = tmp_path / "quads.off"
+    filename.write_text(
+        "OFF 8 7 0 # counts\n"
+        "0 0 0\n1 0 0\n1 1 0\n0 1 0\n"
+        "0 0 1\n1 0 1\n1 1 1\n0 1 1\n"
+        "3 0 2 1 255 0 0\n"
+        "3 0 3 2 255 0 0\n"
+        "4 4 5 6 7 0.0 0.0 1.0 0.5\n"
+        "4 0 1 5 4\n"
+        "4 1 2 6 5 0 255 0\n"
+        "4 2 3 7 6 0 255 0\n"
+        "4 3 0 4 7 0 255 0\n"
+    )
+    with pytest.warns(UserWarning, match="transparency"):
+        restored = load(str(filename))
+    assert restored.volume() == pytest.approx(1)
+    mesh = restored.mo.to_mesh64()
+    colors = utilities._face_colors(mesh)
+    for face, color in zip(mesh.tri_verts, colors):
+        coords = mesh.vert_properties[face, :3]
+        if all(vertex[2] == 0 for vertex in coords):
+            expected = (255, 0, 0)
+        elif all(vertex[2] == 1 for vertex in coords):
+            expected = (0, 0, 255)
+        elif all(vertex[1] == 0 for vertex in coords):
+            expected = Config.get_default_color()
+        else:
+            expected = (0, 255, 0)
+        assert tuple(color) == expected
+
+
+def test_off_import_colored_ngon(tmp_path):
+    filename = tmp_path / "pyramid.off"
+    filename.write_text(
+        "OFF\n6 6 0\n"
+        "0 0 0\n2 0 0\n3 1 0\n1 3 0\n-1 1 0\n1 1 2\n"
+        "5 4 3 2 1 0 255 0 0\n"
+        "3 0 1 5 0 0 255\n3 1 2 5 0 0 255\n"
+        "3 2 3 5 0 0 255\n3 3 4 5 0 0 255\n3 4 0 5 0 0 255\n"
+    )
+    restored = load(str(filename))
+    mesh = restored.mo.to_mesh64()
+    assert restored.volume() > 0
+    for face, color in zip(mesh.tri_verts, utilities._face_colors(mesh)):
+        base = all(mesh.vert_properties[i][2] == 0 for i in face)
+        assert tuple(color) == ((255, 0, 0) if base else (0, 0, 255))
+
+
+def test_off_import_warns_vertex_and_indexed_colors(tmp_path):
+    filename = tmp_path / "vertex.off"
+    filename.write_text(
+        "COFF\n4 4 0\n"
+        "0 0 0 255 0 0 255\n1 0 0 0 255 0 255\n"
+        "0 1 0 0 0 255 255\n0 0 1 0 0 0 255\n"
+        "3 0 2 1 1\n3 0 1 3\n3 1 2 3\n3 2 0 3\n"
+    )
+    with pytest.warns(UserWarning) as warnings:
+        restored = load(str(filename))
+    assert any("vertex colors" in str(w.message) for w in warnings)
+    assert any("indexed face colors" in str(w.message) for w in warnings)
+    assert restored.volume() == pytest.approx(1 / 6)
+
+
+def test_off_import_rejects_bad_color_and_open_mesh(tmp_path):
+    filename = tmp_path / "bad.off"
+    filename.write_text("OFF\n3 1 0\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2 256 0 0\n")
+    with pytest.raises(ValidationError, match="invalid face color"):
+        load(str(filename))
+    filename.write_text("OFF\n3 1 0\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2 255 0 0\n")
+    with pytest.raises(ValidationError, match="Error creating Manifold"):
+        load(str(filename))
+
+
+def test_obj_star_face_colors_round_trip(tmp_path, star3d):
     source = star3d(5, 60)
     filename = tmp_path / "star color.obj"
     save(str(filename), source)
@@ -260,6 +394,9 @@ import pytest
 tests = [
     "test_lithophane_from_image",
     "test_ply_preserves_face_colors",
+    "test_off_star_face_color_round_trip",
+    "test_off_multiple_objects_and_default_faces",
+    "test_off_import_colored_mixed_polygons",
     "test_obj_star_face_colors_round_trip",
     "test_obj_multiple_objects_and_default_faces",
     "test_obj_import_material_quads_and_texture_warning",

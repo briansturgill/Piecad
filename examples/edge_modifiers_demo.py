@@ -6,7 +6,7 @@ from piecad import *
 
 if __name__ == "__main__":
     num = 0
-    for mod_type in ("bevel", "fillet", "comma", "faceted", "sawtooth"):
+    for mod_type in ("bevel", "fillet", "comma", "triple_bevel", "sawtooth"):
         flip_settings = (True, False) if mod_type == "comma" else (True,)
         dset = None if mod_type not in ("comma", "fillet") else "spherical"
         for flip_on_top in flip_settings:
@@ -44,7 +44,7 @@ if __name__ == "__main__":
                 save(f"{num}_{filename}_difference.3mf", o)
 
     inner_radius, outer_radius, edge_size = 10, 25, 6
-    for mod_type in ("bevel", "fillet", "comma", "faceted", "sawtooth"):
+    for mod_type in ("bevel", "fillet", "comma", "triple_bevel", "sawtooth"):
         for shape_name, y_scale in (("circular", 1), ("elliptical", 1.5)):
             ring = difference(cylinder(30, outer_radius), cylinder(30, inner_radius))
             ring = ring.scale((1, y_scale, 1))

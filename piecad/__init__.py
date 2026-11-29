@@ -401,7 +401,7 @@ class Obj3d:
         - "bevel": ("bevel", "bevel", "bevel")
         - "chamfer": ("chamfer", "chamfer", "chamfer")
         - "comma": ("comma", "fillet", "comma")
-        - "faceted": ("faceted", "fillet", "faceted")
+        - "triple_bevel": ("triple_bevel", "fillet", "triple_bevel")
         - "sawtooth": ("sawtooth", "fillet", "sawtooth")
         A user-registered profile name uses that profile for all three positions.
         See `register_profile_for_edge_modification`.
@@ -410,7 +410,7 @@ class Obj3d:
         - `fillet`: a rounded, circular profile.
         - `chamfer` or `bevel`: a straight 45-degree cut; these are aliases.
         - `comma`: a circular arc joined to a 45-degree tangent.
-        - `faceted`: two flat facets approximating a circular arc, joined to
+        - `triple_bevel`: two flat facets approximating a circular arc, joined to
           a 45-degree tangent.
         - `sawtooth`: an arc joined to a tangent whose transition angle varies
           periodically from 22.5 to 45 degrees along the edge.
@@ -446,7 +446,7 @@ class Obj3d:
         rarely needs changing.
 
         The `flip_on_top` parameter affects only the asymmetric `comma`,
-        `faceted`, and `sawtooth` profiles. When `True` (the default), the
+        `triple_bevel`, and `sawtooth` profiles. When `True` (the default), the
         profile is mirrored on top-facing edges (where neither adjacent
         normal points down and at least one points up).
 
@@ -480,7 +480,7 @@ class Obj3d:
             "bevel": ("bevel", "bevel", "bevel"),
             "chamfer": ("chamfer", "chamfer", "chamfer"),
             "comma": ("comma", "fillet", "comma"),
-            "faceted": ("faceted", "fillet", "faceted"),
+            "triple_bevel": ("triple_bevel", "fillet", "triple_bevel"),
             "sawtooth": ("sawtooth", "fillet", "sawtooth"),
         }
         if isinstance(mod_type, str):

@@ -1,11 +1,11 @@
 import warnings
 from pathlib import Path
 
-import manifold3d as m
 import numpy as np
 import trimesh
 
 from . import Obj3d, ValidationError
+from .utilities import _obj3d_from_colored_mesh
 
 
 def _supported_kd(material):
@@ -133,28 +133,7 @@ def load_obj(filename):
     if not any(color is not None for color in face_colors):
         return None
 
-    groups = {}
-    for i, color in enumerate(face_colors):
-        groups.setdefault(color, []).append(i)
-    colors = list(groups)
-    order = np.array([i for group in groups.values() for i in group], dtype=np.int64)
-    counts = [len(group) for group in groups.values()]
-    first_id = m.Manifold.reserve_ids(len(colors))
-    run_index = np.concatenate(([0], np.cumsum(counts) * 3)).astype(np.uint64)
-    original_ids = np.arange(first_id, first_id + len(colors), dtype=np.uint32)
-    input_mesh = m.Mesh64(
-        np.array(mesh.vertices, dtype=np.float64, order="C", copy=True),
-        np.array(mesh.faces[order], dtype=np.uint64, order="C", copy=True),
-        run_index=run_index,
-        run_original_id=original_ids,
-    )
-    manifold = m.Manifold(input_mesh)
-    if manifold.is_empty():
-        raise ValidationError(f"Error creating Manifold: {manifold.status()}.")
-    for original_id, color in zip(original_ids, colors):
-        if color is not None:
-            Obj3d.color_map[int(original_id)] = color
-    return Obj3d(manifold)
+    return _obj3d_from_colored_mesh(mesh.vertices, mesh.faces, face_colors)
 
 
 def save_obj(filename, objects, face_colors):

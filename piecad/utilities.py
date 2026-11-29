@@ -155,6 +155,7 @@ def load(
     | GLB         |   .glb       |
     | GLTF        |   .gltf      |
     | OBJ         |   .obj       |
+    | OFF         |   .off       |
     | PLY         |   .ply       |
     | STL         |   .stl_ascii |
     | STL binary  |   .stl       |
@@ -168,6 +169,10 @@ def load(
     transparency are not imported. Materials without a supported color use
     the default color. Only one material library is supported; unsupported
     or missing material data produces a warning.
+
+    OFF imports preserve flat face colors. Vertex colors and transparency are
+    not imported. Polygon faces use Trimesh's fan triangulation, which may
+    produce incorrect results for concave faces.
 
     For 2D, SVG (.svg) and DXF (.dxf) files are loaded with even-odd fill.
     SVG coordinates are used as-is and open SVG subpaths are implicitly closed.
@@ -198,6 +203,12 @@ def load(
         from ._obj import load_obj as _load_obj
 
         result = _load_obj(filename)
+        if result is not None:
+            return result.center() if center else result
+    if ext.lower() == "off":
+        from ._off import load_off as _load_off
+
+        result = _load_off(filename)
         if result is not None:
             return result.center() if center else result
     if ext.lower() == "3mf":
@@ -310,6 +321,32 @@ def _face_colors(mesh):
     return face_colors
 
 
+def _obj3d_from_colored_mesh(vertices, faces, face_colors):
+    groups = {}
+    for i, color in enumerate(face_colors):
+        groups.setdefault(color, []).append(i)
+    if len(faces) != len(face_colors):
+        raise ValidationError("Mesh face and color counts do not match.")
+    order = np.array([i for group in groups.values() for i in group], dtype=np.int64)
+    counts = [len(group) for group in groups.values()]
+    first_id = _m.Manifold.reserve_ids(len(groups))
+    run_index = np.concatenate(([0], np.cumsum(counts) * 3)).astype(np.uint64)
+    original_ids = np.arange(first_id, first_id + len(groups), dtype=np.uint32)
+    input_mesh = _m.Mesh64(
+        np.array(vertices, dtype=np.float64, order="C", copy=True),
+        np.array(faces[order], dtype=np.uint64, order="C", copy=True),
+        run_index=run_index,
+        run_original_id=original_ids,
+    )
+    manifold = _m.Manifold(input_mesh)
+    if manifold.is_empty():
+        raise ValidationError(f"Error creating Manifold: {manifold.status()}.")
+    for original_id, color in zip(original_ids, groups):
+        if color is not None:
+            Obj3d.color_map[int(original_id)] = color
+    return Obj3d(manifold)
+
+
 def save(filename: str, *objs: Obj3d | Obj2d) -> None:
     """
     Save a 3d or 2d object in a file suitable for printing, etc.
@@ -334,6 +371,7 @@ def save(filename: str, *objs: Obj3d | Obj2d) -> None:
     | GLB         |   .glb       |
     | GLTF        |   .gltf      |
     | OBJ         |   .obj       |
+    | OFF         |   .off       |
     | PLY         |   .ply       |
     | STL         |   .stl_ascii |
     | STL binary  |   .stl       |
@@ -343,7 +381,8 @@ def save(filename: str, *objs: Obj3d | Obj2d) -> None:
     For 2D, the SVG (.svg) and DXF (.dxf) formats are available.
     OBJ exports include an accompanying MTL file when any exported face has
     an explicit color. Keep the OBJ and MTL files together. GLB and GLTF
-    exports do not include colors.
+    exports do not include colors. OFF exports include flat face colors when
+    any exported face has an explicit color.
     When saving multiple 3D objects to 3MF, each is a separate build item.
     """
 
@@ -354,6 +393,11 @@ def save(filename: str, *objs: Obj3d | Obj2d) -> None:
     dot_idx = filename.rindex(".")
     ext = filename[dot_idx + 1 :]
     if type(objs[0]) == Obj3d:
+        if ext.lower() == "off":
+            from ._off import save_off as _save_off
+
+            _save_off(filename, objs)
+            return
         if ext.lower() == "obj":
             from ._obj import save_obj as _save_obj
 

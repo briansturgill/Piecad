@@ -23,8 +23,8 @@ from piecad._edge_modification import (
     fillet_3d,
     sawtooth_2d,
     sawtooth_3d,
-    faceted_2d,
-    faceted_3d,
+    triple_bevel_2d,
+    triple_bevel_3d,
 )
 
 
@@ -180,7 +180,7 @@ def test_modify_edge_selects_one_edge_in_either_endpoint_order(reverse):
         (bevel_2d, bevel_3d),
         (comma_2d, comma_3d),
         (fillet_2d, fillet_3d),
-        (faceted_2d, faceted_3d),
+        (triple_bevel_2d, triple_bevel_3d),
     ],
 )
 def test_2d_profile_matches_straight_cutter_cross_section(profile_2d, cutter_3d):
@@ -207,7 +207,7 @@ def test_sawtooth_profile_is_a_section_of_the_varying_cutter():
 
 
 @pytest.mark.parametrize(
-    "mod_type", ["bevel", "chamfer", "comma", "fillet", "sawtooth", "faceted"]
+    "mod_type", ["bevel", "chamfer", "comma", "fillet", "sawtooth", "triple_bevel"]
 )
 @pytest.mark.parametrize(
     ("height", "outward"), [(0, True), (10, True), (0, False), (10, False)]
@@ -312,7 +312,7 @@ def test_modify_circular_edges_rejects_irregular_segments():
         block.modify_circular_edges("fillet", (0, 0, 10), 10, size=1)
 
 
-@pytest.mark.parametrize("mod_type", ["comma", "sawtooth", "faceted"])
+@pytest.mark.parametrize("mod_type", ["comma", "sawtooth", "triple_bevel"])
 def test_modify_edges_supports_printable_profiles(mod_type):
     block = cuboid((10, 10, 10))
     result = block.modify_edges(
@@ -349,7 +349,7 @@ def test_geodesic_decorator_rejects_non_fillet_side_profiles():
         ("bevel", ("bevel", "bevel", "bevel")),
         ("chamfer", ("chamfer", "chamfer", "chamfer")),
         ("comma", ("comma", "fillet", "comma")),
-        ("faceted", ("faceted", "fillet", "faceted")),
+        ("triple_bevel", ("triple_bevel", "fillet", "triple_bevel")),
         ("sawtooth", ("sawtooth", "fillet", "sawtooth")),
     ],
 )
@@ -383,7 +383,7 @@ def test_modify_edges_tuple_selects_profile_by_edge_position(bounds, profile):
     assert difference(expected, mixed).volume() == pytest.approx(0, abs=1e-8)
 
 
-@pytest.mark.parametrize("mod_type", ["comma", "sawtooth", "faceted"])
+@pytest.mark.parametrize("mod_type", ["comma", "sawtooth", "triple_bevel"])
 def test_modify_edges_side_profile_controls_vertical_edges(mod_type):
     block = cuboid((10, 10, 10))
     one_vertical_edge = [(-0.1, -0.1, -0.1, 0.1, 0.1, 10.1)]
@@ -405,7 +405,7 @@ def test_modify_edges_rejects_invalid_tuples():
         block.modify_edges(("fillet", "fillet"), size=0.5)
 
 
-@pytest.mark.parametrize("mod_type", ["comma", "sawtooth", "faceted"])
+@pytest.mark.parametrize("mod_type", ["comma", "sawtooth", "triple_bevel"])
 def test_modify_edges_flip_on_top_only_affects_top_edges(mod_type):
     block = cuboid((10, 10, 10))
     top = [(-0.1, -0.1, 9.9, 10.1, 10.1, 10.1)]

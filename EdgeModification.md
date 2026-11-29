@@ -21,7 +21,7 @@ for edge selection and other options.
 
 You can choose different profiles for top, side, and bottom edges with a tuple,
 such as `("bevel", "fillet", "comma")`. Some built-in names are shortcuts:
-`"fillet"` means `("fillet", "fillet", "comma")`, and `"comma"`, `"faceted"`,
+`"fillet"` means `("fillet", "fillet", "comma")`, and `"comma"`, `"triple_bevel"`,
 and `"sawtooth"` use `"fillet"` on the sides.
 
 For an example inside Piecad, see
@@ -47,7 +47,7 @@ Both decorators replace a corner with a rounded patch. The geodesic decorator
 uses the positive half of a geodesic sphere before clipping it to the corner.
 For comma edges, both add a 45-degree slope, including when `flip_on_top` is
 `False`. They support filleted sides and fillet or comma top and bottom edges,
-not bevel, sawtooth, or faceted edges. Comma corners must have a horizontal
+not bevel, sawtooth, or triple bevel edges. Comma corners must have a horizontal
 face and vertical sides. All three faces must meet at right angles, and corner
 regions must not overlap. Only corners whose three edges pass the
 `modify_edges` filters are changed. For either built-in decorator, `segments`
@@ -59,7 +59,7 @@ corners, to reduce visible seams.
 - **bevel** or **chamfer**: a flat, 45-degree cut.
 - **fillet**: a rounded cut.
 - **comma**: a rounded cut that ends in a 45-degree slope.
-- **faceted**: like comma, but with flat faces instead of a smooth curve.
+- **triple_bevel**: like comma, but with three flat sections instead of a curve.
 - **sawtooth**: a rounded cut whose slope changes along the edge. On a
   circular rim it uses one fixed section of that shape.
 

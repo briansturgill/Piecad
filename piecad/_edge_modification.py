@@ -842,12 +842,12 @@ def sawtooth_3d(edge, size=2.0, overhang=1e-5, flip_on_top=True, segments=-1):
     return _profile_cutter(edge, size, overhang, flip_on_top, angles, arc_steps)
 
 
-def faceted_2d(size=2.0, overhang=1e-5, segments=-1):
+def triple_bevel_2d(size=2.0, overhang=1e-5, segments=-1):
     # segments is accepted for the uniform profile interface; facets are fixed.
-    return _cutter_profile(faceted_3d, size, overhang)
+    return _cutter_profile(triple_bevel_3d, size, overhang)
 
 
-def faceted_3d(edge, size=2.0, overhang=1e-5, flip_on_top=True, segments=-1):
+def triple_bevel_3d(edge, size=2.0, overhang=1e-5, flip_on_top=True, segments=-1):
     """Approximate the upper fillet with two facets and a 45-degree tangent."""
     _validate_profile_dimensions(size, overhang)
     return _profile_cutter(edge, size, overhang, flip_on_top, (math.pi / 4,) * 2, 2)
@@ -861,7 +861,7 @@ _profiles: dict[
     "comma": (comma_3d, comma_2d),
     "fillet": (fillet_3d, fillet_2d),
     "sawtooth": (sawtooth_3d, sawtooth_2d),
-    "faceted": (faceted_3d, faceted_2d),
+    "triple_bevel": (triple_bevel_3d, triple_bevel_2d),
 }
 
 
