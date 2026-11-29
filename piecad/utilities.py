@@ -164,6 +164,11 @@ def load(
     3MF build items and components are imported as geometry. Coordinates are
     kept in the file's units; colors and materials are not imported.
 
+    OBJ imports preserve flat MTL diffuse colors on faces. Texture images and
+    transparency are not imported. Materials without a supported color use
+    the default color. Only one material library is supported; unsupported
+    or missing material data produces a warning.
+
     For 2D, SVG (.svg) and DXF (.dxf) files are loaded with even-odd fill.
     SVG coordinates are used as-is and open SVG subpaths are implicitly closed.
     Only explicitly closed DXF polylines are filled. SVG and DXF imports
@@ -189,6 +194,12 @@ def load(
         else:
             result = Path.from_dxf(filename).to_obj2d()
         return result.center() if center else result
+    if ext.lower() == "obj":
+        from ._obj import load_obj as _load_obj
+
+        result = _load_obj(filename)
+        if result is not None:
+            return result.center() if center else result
     if ext.lower() == "3mf":
         mesh = _load_3mf_mesh(filename)
     else:
@@ -330,7 +341,9 @@ def save(filename: str, *objs: Obj3d | Obj2d) -> None:
     \\(See [https://github/mikedh/trimesh] for more formats.\\)
 
     For 2D, the SVG (.svg) and DXF (.dxf) formats are available.
-    OBJ, GLB, and GLTF exports do not include colors. Use 3MF or PLY for colors.
+    OBJ exports include an accompanying MTL file when any exported face has
+    an explicit color. Keep the OBJ and MTL files together. GLB and GLTF
+    exports do not include colors.
     When saving multiple 3D objects to 3MF, each is a separate build item.
     """
 
@@ -341,6 +354,11 @@ def save(filename: str, *objs: Obj3d | Obj2d) -> None:
     dot_idx = filename.rindex(".")
     ext = filename[dot_idx + 1 :]
     if type(objs[0]) == Obj3d:
+        if ext.lower() == "obj":
+            from ._obj import save_obj as _save_obj
+
+            if _save_obj(filename, objs, _face_colors):
+                return
         if ext.lower() == "3mf":
             _export_3mf(
                 filename,

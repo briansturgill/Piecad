@@ -3,6 +3,7 @@ import os
 import struct
 import subprocess
 import sys
+import warnings as warning_module
 import xml.etree.ElementTree as ET
 import zipfile
 import ezdxf
@@ -62,6 +63,191 @@ def test_ply_preserves_face_colors(tmp_path, multiple):
     assert {tuple(color) for color in mesh.visual.face_colors} == expected
 
 
+def _triangle_colors(vertices, faces, colors):
+    return {
+        tuple(
+            sorted(
+                tuple(round(float(value), 7) for value in vertices[i][:3]) for i in face
+            )
+        ): tuple(int(value) for value in color[:3])
+        for face, color in zip(faces, colors)
+    }
+
+
+def _manifold_triangle_colors(obj):
+    mesh = obj.mo.to_mesh64()
+    return _triangle_colors(
+        mesh.vert_properties, mesh.tri_verts, utilities._face_colors(mesh)
+    )
+
+
+def test_obj_star_face_colors_round_trip(tmp_path):
+    from examples.star3d import star3d
+
+    source = star3d(5, 60)
+    filename = tmp_path / "star color.obj"
+    save(str(filename), source)
+    mtl = filename.with_suffix(".mtl")
+    materials = utilities.trimesh.exchange.obj.parse_mtl(mtl.read_bytes())
+    material_colors = {
+        name: tuple(round(channel * 255) for channel in material["kd"])
+        for name, material in materials.items()
+    }
+    vertices, faces, colors = [], [], []
+    color = None
+    for line in filename.read_text().splitlines():
+        parts = line.split()
+        if not parts:
+            continue
+        if parts[0] == "mtllib":
+            assert line[len("mtllib ") :] == mtl.name
+        elif parts[0] == "v":
+            assert len(parts) == 4
+            vertices.append(tuple(float(value) for value in parts[1:]))
+        elif parts[0] == "usemtl":
+            color = material_colors[parts[1]]
+        elif parts[0] == "f":
+            assert color is not None
+            faces.append(tuple(int(index) - 1 for index in parts[1:]))
+            colors.append(color)
+    assert set(colors) == {(255, 215, 0), (0, 0, 255)}
+    assert utilities.trimesh.Trimesh(vertices, faces, process=False).is_watertight
+    assert _triangle_colors(vertices, faces, colors) == _manifold_triangle_colors(
+        source
+    )
+
+    restored = load(str(filename))
+    assert restored.volume() == pytest.approx(source.volume())
+    assert _manifold_triangle_colors(restored) == _manifold_triangle_colors(source)
+    moved = restored.translate((10, 0, 0))
+    save(str(filename), moved)
+    assert _manifold_triangle_colors(load(str(filename))) == _manifold_triangle_colors(
+        moved
+    )
+
+
+def test_obj_multiple_objects_and_default_faces(tmp_path):
+    filename = tmp_path / "mixed.OBJ"
+    first = union(cube(2).color("red"), cube(2).translate((4, 0, 0)))
+    second = cube(2).translate((8, 0, 0)).color("blue")
+    save(str(filename), first, second)
+    assert filename.with_suffix(".mtl").exists()
+    assert sum(line.startswith("o ") for line in filename.read_text().splitlines()) == 2
+    expected = _manifold_triangle_colors(first) | _manifold_triangle_colors(second)
+    restored = load(str(filename))
+    assert restored.volume() == pytest.approx(24)
+    assert _manifold_triangle_colors(restored) == expected
+    assert set(expected.values()) == {
+        (255, 0, 0),
+        (0, 0, 255),
+        Config.get_default_color(),
+    }
+    centered = load(str(filename), center=True)
+    assert centered.bounding_box() == pytest.approx((-5, -1, -1, 5, 1, 1))
+
+
+def test_obj_without_color_keeps_existing_export(tmp_path):
+    filename = tmp_path / "uncolored.obj"
+    save(str(filename), cube(2))
+    assert not filename.with_suffix(".mtl").exists()
+    assert "mtllib " not in filename.read_text()
+    assert load(str(filename)).volume() == pytest.approx(8)
+
+
+def test_obj_export_ignores_empty_objects(tmp_path):
+    filename = tmp_path / "empty.obj"
+    source = cube(2).color("red")
+    save(str(filename), Obj3d(), source)
+    assert _manifold_triangle_colors(load(str(filename))) == _manifold_triangle_colors(
+        source
+    )
+
+
+def test_obj_import_material_quads_and_texture_warning(tmp_path):
+    filename = tmp_path / "quads.obj"
+    filename.write_text(
+        "mtllib colors.mtl\n"
+        "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\n"
+        "v 0 0 1\nv 1 0 1\nv 1 1 1\nv 0 1 1\n"
+        "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
+        "f 1/1 4/2 3/3 2/4\n"
+        "usemtl red\nf 5/1 6/2 7/3 8/4\n"
+        "usemtl blue\n"
+        "f 1/1 2/2 6/3 5/4\nf 2/1 3/2 7/3 6/4\n"
+        "f 3/1 4/2 8/3 7/4\nf 4/1 1/2 5/3 8/4\n"
+    )
+    (tmp_path / "colors.mtl").write_text(
+        "newmtl red\nKd 1 0 0\nd 0.5\n" "newmtl blue\nKd 0 0 1\nmap_Kd missing.png\n"
+    )
+    with pytest.warns(UserWarning) as warnings:
+        restored = load(str(filename))
+    assert any("texture" in str(w.message) for w in warnings)
+    assert any("transparency" in str(w.message) for w in warnings)
+    assert restored.volume() == pytest.approx(1)
+    mesh = restored.mo.to_mesh64()
+    colors = utilities._face_colors(mesh)
+    for face, color in zip(mesh.tri_verts, colors):
+        z = sum(mesh.vert_properties[i][2] for i in face) / 3
+        expected = (
+            Config.get_default_color()
+            if z == 0
+            else ((255, 0, 0) if z == 1 else (0, 0, 255))
+        )
+        assert tuple(color) == expected
+
+    (tmp_path / "colors.mtl").write_text(
+        "newmtl red\nKd 1 0 0\nnewmtl blue\nKd invalid\n"
+    )
+    with pytest.warns(UserWarning, match="no supported Kd"):
+        restored = load(str(filename))
+    assert set(_manifold_triangle_colors(restored).values()) == {
+        (255, 0, 0),
+        Config.get_default_color(),
+    }
+    (tmp_path / "colors.mtl").write_text(
+        "newmtl red\nKd 1 0 0\nd 1\nnewmtl blue\nKd 0 0 1\nTr 0\n"
+    )
+    with warning_module.catch_warnings(record=True) as caught:
+        warning_module.simplefilter("always")
+        load(str(filename))
+    assert not any("transparency" in str(w.message) for w in caught)
+
+
+def test_obj_missing_material_warns_and_invalid_mesh_fails(tmp_path):
+    filename = tmp_path / "missing.obj"
+    save(str(filename), cube(2))
+    geometry = filename.read_text()
+    filename.write_text("mtllib missing.mtl\nusemtl missing\n" + geometry)
+    with pytest.warns(UserWarning) as warnings:
+        assert load(str(filename)).volume() == pytest.approx(8)
+    assert any("cannot read material library" in str(w.message) for w in warnings)
+    assert any("undefined materials" in str(w.message) for w in warnings)
+
+    (tmp_path / "colors.mtl").write_text("newmtl red\nKd 1 0 0\n")
+    filename.write_text(
+        "mtllib colors.mtl\nusemtl red\n"
+        + "\n".join(line for line in geometry.splitlines() if not line.startswith("f "))
+        + "\nf 1 2 3\n"
+    )
+    with pytest.raises(ValidationError, match="Error creating Manifold"):
+        load(str(filename))
+
+
+def test_obj_imported_color_survives_boolean(tmp_path):
+    filename = tmp_path / "boolean.obj"
+    save(str(filename), cube(4).color("red"))
+    restored = load(str(filename))
+    cut = difference(restored, cube(2).translate((3, 1, 1)))
+    assert set(_manifold_triangle_colors(cut).values()) == {
+        (255, 0, 0),
+        Config.get_default_color(),
+    }
+    save(str(filename), cut)
+    assert _manifold_triangle_colors(load(str(filename))) == _manifold_triangle_colors(
+        cut
+    )
+
+
 def test_scipy_free_io_and_repair():
     script = """
 import sys
@@ -74,6 +260,9 @@ import pytest
 tests = [
     "test_lithophane_from_image",
     "test_ply_preserves_face_colors",
+    "test_obj_star_face_colors_round_trip",
+    "test_obj_multiple_objects_and_default_faces",
+    "test_obj_import_material_quads_and_texture_warning",
     "test_save_multiple_3d",
     "test_save_multiple_3mf",
     "test_save_3mf_with_color",

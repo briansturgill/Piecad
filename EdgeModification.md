@@ -31,8 +31,7 @@ and click **Expand source code**.
 ## Round corners
 
 Add `decorator="spherical"` to round corners where three selected edges meet.
-Use `decorator="geodesic"` for a faceted version built from half geodesic
-spheres:
+Use `decorator="geodesic"` for a faceted version built from half geodesic spheres.
 
 ```python
 box = cuboid((24, 24, 24)).modify_edges(
