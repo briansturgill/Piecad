@@ -449,7 +449,24 @@ def decorate_vertices(
                     and intersect(cutter, other).volume() > 1e-8 * size**3
                 ):
                     raise ValidationError("corner decoration regions overlap")
-    return union(difference(modified, *cutters), *patches)
+    result = union(difference(modified, *cutters), *patches)
+    if func is _spherical_corner and any(
+        all(selected_edges[edge][1] == "fillet" for edge, _ in edges)
+        for edges in corners.values()
+    ):
+        # Reset Boolean face boundaries without losing per-face colors.
+        from .utilities import _obj3d_from_colored_mesh
+
+        mesh = result.mo.to_mesh64()
+        colors = [
+            Obj3d.color_map.get(original_id)
+            for index, original_id in enumerate(mesh.run_original_id)
+            for _ in range(mesh.run_index[index] // 3, mesh.run_index[index + 1] // 3)
+        ]
+        result = _obj3d_from_colored_mesh(
+            mesh.vert_properties, mesh.tri_verts, colors
+        ).simplify()
+    return result
 
 
 def _spherical_corner(
@@ -465,8 +482,50 @@ def _spherical_corner(
         overhang=overhang,
         flip_on_top=flip_on_top,
         segments=segments,
-        ball_factory=sphere,
+        ball_factory=(
+            _fillet_sphere
+            if all(profile == "fillet" for _, profile in edges)
+            else sphere
+        ),
     )
+
+
+def _fillet_sphere(radius, segments):
+    """Use the straight fillet's circle coordinates at all three seams."""
+    circumference = [
+        (
+            0.0 if abs(x) < radius * 1e-12 else x,
+            0.0 if abs(y) < radius * 1e-12 else y,
+        )
+        for x, y in circle(radius, segments).to_paths()[0]
+    ]
+    rings = sorted(
+        ((x, z) for x, z in circumference if x > 0),
+        key=lambda point: point[1],
+    )
+    vertices = [(0, 0, -radius)]
+    vertices.extend(
+        (radial * x / radius, radial * y / radius, z)
+        for radial, z in rings
+        for x, y in circumference
+    )
+    north = len(vertices)
+    vertices.append((0, 0, radius))
+    faces = [(0, 1 + (index + 1) % segments, 1 + index) for index in range(segments)]
+    for row in range(len(rings) - 1):
+        for index in range(segments):
+            a = 1 + row * segments + index
+            b = 1 + row * segments + (index + 1) % segments
+            faces.extend(((a, b, b + segments), (a, b + segments, a + segments)))
+    faces.extend(
+        (
+            north,
+            1 + (len(rings) - 1) * segments + index,
+            1 + (len(rings) - 1) * segments + (index + 1) % segments,
+        )
+        for index in range(segments)
+    )
+    return polyhedron(vertices, faces, check="batch")
 
 
 def _geodesic_corner(

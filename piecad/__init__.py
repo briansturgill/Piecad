@@ -42,7 +42,7 @@ class ValidationError(Exception):
 
 from ._color import _parse_color
 
-__version__ = "2.1.5"
+__version__ = "2.1.7"
 
 
 def version() -> str:

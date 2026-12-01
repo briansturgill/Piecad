@@ -52,6 +52,23 @@ def test_save_single_3d(tmp_path, ext):
         assert open(f).read().endswith("\n")
 
 
+@pytest.mark.parametrize("mod_type", ["fillet", ("fillet", "fillet", "fillet")])
+def test_spherical_rounded_cuboid_glb_has_no_degenerate_faces(tmp_path, mod_type):
+    part = rounded_cuboid(
+        (20, 16, 18), mod_type=mod_type, rounding_radius=3, segments=100
+    )
+    filename = tmp_path / "rounded_cuboid.glb"
+    save(str(filename), part)
+
+    mesh = trimesh.load(str(filename), force="mesh")
+    assert mesh.nondegenerate_faces().all()
+    assert mesh.is_watertight
+    assert mesh.is_winding_consistent
+    assert mesh.bounds[0] == pytest.approx((0, 0, 0), abs=1e-8)
+    assert mesh.bounds[1] == pytest.approx((20, 16, 18), abs=1e-8)
+    assert mesh.volume == pytest.approx(part.volume(), rel=1e-6)
+
+
 @pytest.mark.parametrize("ext", ["stl", "glb", "obj"])
 def test_save_multiple_3d(tmp_path, ext):
     f = str(tmp_path / f"m.{ext}")

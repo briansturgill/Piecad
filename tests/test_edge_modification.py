@@ -11,6 +11,7 @@ from piecad import (
     difference,
     polygon,
     quick_check_mesh,
+    union,
 )
 from piecad._edge_modification import (
     bevel_2d,
@@ -364,6 +365,30 @@ def test_geodesic_decorator_builds_valid_faceted_cube_and_normalizes_segments():
 def test_geodesic_decorator_rejects_non_fillet_side_profiles():
     with pytest.raises(ValidationError, match="geodesic require fillet sides"):
         cuboid((10, 10, 10)).modify_edges("bevel", size=1, decorator="geodesic")
+
+
+def test_spherical_fillet_seam_simplification_preserves_face_colors():
+    from piecad.utilities import _face_colors
+
+    block = union(
+        cuboid((20, 16, 9)).color("red"),
+        cuboid((20, 16, 9)).translate((0, 0, 9)).color("blue"),
+    )
+    result = block.modify_edges(
+        ("fillet", "fillet", "elliptic"),
+        size=3,
+        segments=100,
+        decorator="spherical",
+    )
+    mesh = result.mo.to_mesh64()
+    colors = _face_colors(mesh)
+    assert {(255, 0, 0), (0, 0, 255)} <= {tuple(color) for color in colors}
+    for face, color in zip(mesh.tri_verts, colors):
+        heights = mesh.vert_properties[face, 2]
+        if tuple(color) == (255, 0, 0):
+            assert max(heights) <= 9
+        elif tuple(color) == (0, 0, 255):
+            assert min(heights) >= 9
 
 
 @pytest.mark.parametrize("profile", ["bezier", "elliptic"])

@@ -67,6 +67,10 @@ the spherical decorator revolves the selected profile, while the geodesic
 decorator maps a geodesic mesh to that profile. Fillet and comma retain their
 existing corner geometry.
 
+At fillet-only corners, spherical patches use the same circle samples as the
+straight fillets. Their coincident planar seams are simplified while preserving
+face colors, avoiding collapsed triangles in the rounded cuboid's GLB export.
+
 ## Profiles
 
 - **bevel** or **chamfer**: a flat, 45-degree cut.
