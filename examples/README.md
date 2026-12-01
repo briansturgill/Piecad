@@ -27,6 +27,9 @@
 * [axes.py](axes.py)
     -  Axes ProjectBox Example
 
+* [edge_mod_dec_sample.py](edge_mod_dec_sample.py)
+    -  Standalone sample for user-defined edge profiles and a corner decorator.
+
 * [edge_modifiers.py](edge_modifiers.py)
     -  Quick example of modify_edges usage.
 

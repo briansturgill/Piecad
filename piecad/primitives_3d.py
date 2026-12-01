@@ -496,7 +496,10 @@ def rounded_cuboid(
     x, y, z = size
     o = cuboid(size)
     o = o.modify_edges(
-        mod_type=mod_type, size=rounding_radius, segments=segments, decorator="geodesic"
+        mod_type=mod_type,
+        size=rounding_radius,
+        segments=segments,
+        decorator="spherical",
     )
     if center:
         o = o.translate((-x / 2.0, -y / 2.0, -z / 2.0))

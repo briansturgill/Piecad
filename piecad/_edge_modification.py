@@ -417,7 +417,10 @@ def decorate_vertices(
     for vertex, edges in corners.items():
         corner_flip = flip_on_top
         if corner_flip is None:
-            corner_flip = all(selected_edges[edge][1] != "comma" for edge, _ in edges)
+            corner_flip = all(
+                selected_edges[edge][1] not in ("comma", "bezier", "elliptic")
+                for edge, _ in edges
+            )
         cutter, patch = func(
             vertices[vertex],
             tuple(selected_edges[edge] for edge, _ in edges),
@@ -491,6 +494,58 @@ def _half_geodesic_sphere(radius, segments):
     return intersect(geodesic_sphere(radius, segments), half_space)
 
 
+def _profile_corner_section(profile, size, segments, flip_on_top, top):
+    profile_func = _profiles[profile][1]
+    if profile_func is None:
+        raise ValidationError(f"{profile} corners require a 2D edge profile")
+    paths = profile_func(size=size, overhang=0, segments=segments).to_paths()
+    if not paths:
+        raise ValidationError(f"{profile} edge profile has no corner boundary")
+    boundary = [
+        (x + size / 2, z + size / 2)
+        for x, z in paths[0]
+        if abs(x + size / 2) > 1e-7 * size or abs(z + size / 2) > 1e-7 * size
+    ]
+    boundary.sort(key=lambda point: point[1], reverse=True)
+    if top and not flip_on_top:
+        return (
+            [(0, 0), (size, 0)]
+            + [(size - z, size - x) for x, z in reversed(boundary)]
+            + [(0, size)]
+        )
+    return [(0, 0)] + [(size - x, size - z) for x, z in boundary] + [(0, size)]
+
+
+def _profile_radial_extent(direction, section):
+    u, v = direction
+    best = None
+    for point, next_point in zip(section, section[1:] + section[:1]):
+        dx = next_point[0] - point[0]
+        dy = next_point[1] - point[1]
+        denominator = u * dy - v * dx
+        if abs(denominator) < 1e-12:
+            continue
+        extent = (point[0] * dy - point[1] * dx) / denominator
+        fraction = (point[0] * v - point[1] * u) / denominator
+        if extent >= 0 and -1e-9 <= fraction <= 1 + 1e-9:
+            best = extent if best is None else max(best, extent)
+    if best is None:
+        raise ValidationError("profile corner boundary must enclose its center")
+    return best
+
+
+def _profile_geodesic_sphere(radius, segments, section):
+    vertices, faces = geodesic_sphere(radius, segments).to_verts_and_faces()
+    mapped_vertices = []
+    for x, y, z in vertices:
+        length = math.sqrt(x * x + y * y + z * z)
+        radial = math.hypot(x, y)
+        extent = _profile_radial_extent((radial / length, abs(z) / length), section)
+        scale = extent / length
+        mapped_vertices.append((x * scale, y * scale, z * scale))
+    return polyhedron(mapped_vertices, faces, check="batch")
+
+
 def _rounded_corner(
     corner,
     edges,
@@ -503,7 +558,7 @@ def _rounded_corner(
     segments,
     ball_factory,
 ):
-    """Build a spherical or printable comma replacement for a corner."""
+    """Build a circular, comma, or profile-matched corner replacement."""
     _validate_profile_dimensions(size, overhang)
     normals = []
     for edge, _ in edges:
@@ -519,6 +574,8 @@ def _rounded_corner(
             "spherical and geodesic corners require three perpendicular faces"
         )
     all_fillet = all(profile == "fillet" for _, profile in edges)
+    profile_corner = None
+    is_comma = False
     horizontal = [normal for normal in normals if abs(abs(normal[2]) - 1) < 1e-6]
     sides = sorted(normal for normal in normals if abs(normal[2]) < 1e-6)
     if all_fillet:
@@ -530,7 +587,7 @@ def _rounded_corner(
     else:
         if len(horizontal) != 1 or len(sides) != 2:
             raise ValidationError(
-                "comma corners require a horizontal face and vertical sides"
+                "profile corners require a horizontal face and vertical sides"
             )
         side_edges = [
             (edge, profile) for edge, profile in edges if _edge_position(edge) == "side"
@@ -538,14 +595,21 @@ def _rounded_corner(
         rim_edges = [
             (edge, profile) for edge, profile in edges if _edge_position(edge) != "side"
         ]
-        if (
-            len(side_edges) != 1
-            or side_edges[0][1] != "fillet"
-            or len(rim_edges) != 2
-            or any(profile != "comma" for _, profile in rim_edges)
-        ):
+        rim_profiles = {profile for _, profile in rim_edges}
+        if len(side_edges) != 1 or side_edges[0][1] != "fillet" or len(rim_edges) != 2:
             raise ValidationError(
-                "comma corners require fillet sides and two comma edges"
+                "profile corners require fillet sides and two matching rim edges"
+            )
+        if len(rim_profiles) != 1:
+            raise ValidationError("profile corner rim edges must use the same profile")
+        rim_profile = rim_profiles.pop()
+        if rim_profile in ("bezier", "elliptic"):
+            profile_corner = rim_profile
+        elif rim_profile == "comma":
+            is_comma = True
+        else:
+            raise ValidationError(
+                "profile corners require comma, bezier, or elliptic rim edges"
             )
         axes = (*sides, horizontal[0])
     center = tuple(corner[i] - size * sum(axis[i] for axis in axes) for i in range(3))
@@ -553,8 +617,18 @@ def _rounded_corner(
     corner_box = cube(size).transform(matrix)
     if difference(corner_box, original).volume() > 1e-8 * size**3:
         raise ValidationError("the corner region must be inside the original object")
-    shape = ball_factory(size, segments).transform(matrix)
-    if not all_fillet:
+    if profile_corner is None:
+        shape = ball_factory(size, segments)
+    else:
+        section = _profile_corner_section(
+            profile_corner, size, segments, flip_on_top, horizontal[0][2] > 0
+        )
+        if ball_factory is sphere:
+            shape = polygon([section]).revolve(segments=segments)
+        else:
+            shape = _profile_geodesic_sphere(size, segments, section)
+    shape = shape.transform(matrix)
+    if is_comma:
         sqrt2 = math.sqrt(2)
         taper = cone(
             size * (1 - 1 / sqrt2),
@@ -823,6 +897,111 @@ def fillet_3d(edge, size=2.0, overhang=1e-5, segments=-1, *, flip_on_top=True):
     )
 
 
+def elliptic_2d(size=2.0, overhang=1e-5, segments=-1):
+    """Return a printable quarter-ellipse edge-profile section."""
+    _validate_profile_dimensions(size, overhang)
+    if segments == -1:
+        segments = Config.get_default_segments()
+    if not isinstance(segments, int) or segments < 3:
+        raise ValueError("segments must be an integer of at least 3")
+
+    width = size * (2 - math.sqrt(2))
+    steps = max(8, math.ceil(segments / 8))
+    points = [(-overhang, -overhang)]
+    if overhang:
+        points.append((width + overhang, -overhang))
+    points.append((width, 0))
+    points.extend(
+        (
+            width * (1 - math.cos(math.pi * i / (2 * steps))),
+            size * (1 - math.sin(math.pi * i / (2 * steps))),
+        )
+        for i in range(steps - 1, -1, -1)
+    )
+    if overhang:
+        points.append((-overhang, size))
+    points = [(x - size / 2, z - size / 2) for x, z in points]
+    return polygon([points])
+
+
+def elliptic_3d(edge, size=2.0, overhang=1e-5, flip_on_top=False, segments=-1):
+    """Build a printable quarter-ellipse cutter."""
+    _validate_profile_dimensions(size, overhang)
+    start, end, first_normal, second_normal = edge
+    length = Vec3.distance(start, end)
+    if not math.isfinite(length) or length <= 0:
+        raise ValueError("edge length must be finite and positive")
+    shape = elliptic_2d(size=size, overhang=overhang, segments=segments)
+
+    if first_normal[2] == second_normal[2]:
+        swap = tuple(first_normal) < tuple(second_normal)
+    else:
+        swap = first_normal[2] < second_normal[2]
+    vertical = math.hypot(end[0] - start[0], end[1] - start[1]) <= length * 1e-10
+    top = (
+        not vertical
+        and max(first_normal[2], second_normal[2]) > 1e-10
+        and min(first_normal[2], second_normal[2]) >= -1e-10
+    )
+    if swap != (flip_on_top and top):
+        shape = shape.transform(((0, 1, 0), (1, 0, 0)))
+
+    return shape.extrude(length).translate((0, 0, -length / 2)).rotate((90, 0, 90))
+
+
+def bezier_2d(size=2.0, overhang=1e-5, segments=-1):
+    """Return a printable cubic-Bezier edge-profile section."""
+    _validate_profile_dimensions(size, overhang)
+    if segments == -1:
+        segments = Config.get_default_segments()
+    if not isinstance(segments, int) or segments < 3:
+        raise ValueError("segments must be an integer of at least 3")
+
+    width = size * (2 - math.sqrt(2))
+    w = width / size
+    steps = max(8, math.ceil(segments / 8))
+    points = [(-overhang, -overhang)]
+    if overhang:
+        points.append((width + overhang, -overhang))
+    points.append((width, 0))
+    points.extend(
+        (
+            size * ((3 * w - 1) * t**2 + (1 - 2 * w) * t**3),
+            size * (1 - t),
+        )
+        for t in (i / steps for i in range(steps - 1, -1, -1))
+    )
+    if overhang:
+        points.append((-overhang, size))
+    points = [(x - size / 2, z - size / 2) for x, z in points]
+    return polygon([points])
+
+
+def bezier_3d(edge, size=2.0, overhang=1e-5, flip_on_top=False, segments=-1):
+    """Build a printable cubic-Bezier cutter."""
+    _validate_profile_dimensions(size, overhang)
+    start, end, first_normal, second_normal = edge
+    length = Vec3.distance(start, end)
+    if not math.isfinite(length) or length <= 0:
+        raise ValueError("edge length must be finite and positive")
+    shape = bezier_2d(size=size, overhang=overhang, segments=segments)
+
+    if first_normal[2] == second_normal[2]:
+        swap = tuple(first_normal) < tuple(second_normal)
+    else:
+        swap = first_normal[2] < second_normal[2]
+    vertical = math.hypot(end[0] - start[0], end[1] - start[1]) <= length * 1e-10
+    top = (
+        not vertical
+        and max(first_normal[2], second_normal[2]) > 1e-10
+        and min(first_normal[2], second_normal[2]) >= -1e-10
+    )
+    if swap != (flip_on_top and top):
+        shape = shape.transform(((0, 1, 0), (1, 0, 0)))
+
+    return shape.extrude(length).translate((0, 0, -length / 2)).rotate((90, 0, 90))
+
+
 def sawtooth_2d(size=2.0, overhang=1e-5, segments=-1):
     """Return a representative section of the varying 3D sawtooth."""
     return _cutter_profile(sawtooth_3d, size, overhang, segments)
@@ -860,8 +1039,10 @@ _profiles: dict[
     str, tuple[Callable[..., Obj3d] | None, Callable[..., Obj2d] | None]
 ] = {
     "bevel": (bevel_3d, bevel_2d),
+    "bezier": (bezier_3d, bezier_2d),
     "chamfer": (bevel_3d, bevel_2d),
     "comma": (comma_3d, comma_2d),
+    "elliptic": (elliptic_3d, elliptic_2d),
     "fillet": (fillet_3d, fillet_2d),
     "sawtooth": (sawtooth_3d, sawtooth_2d),
     "triple_bevel": (triple_bevel_3d, triple_bevel_2d),
@@ -895,7 +1076,7 @@ def make_cutter(
     if profile_func is None:
         raise ValueError(f"Unknown cutter type: {mod_type}")
     if flip_on_top is None:
-        flip_on_top = mod_type != "comma"
+        flip_on_top = mod_type not in ("comma", "bezier", "elliptic")
     return profile_func(
         edge, size=size, overhang=overhang, flip_on_top=flip_on_top, segments=segments
     )

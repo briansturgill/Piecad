@@ -1776,7 +1776,9 @@ maintain the same size ratio between the two sizes.</p>
         The modification type (`mod_type`) selects the edge profile:
         If a tuple of three strings is provided, they represent (top, side, bottom) edge profiles.
         A single string is a short hand for a profile that is commonly used.
-        - &#34;fillet&#34;: (&#34;fillet&#34;, &#34;fillet&#34;, &#34;comma&#34;)
+        - &#34;fillet&#34;: (&#34;fillet&#34;, &#34;fillet&#34;, &#34;elliptic&#34;)
+        - &#34;bezier&#34;: (&#34;bezier&#34;, &#34;fillet&#34;, &#34;bezier&#34;)
+        - &#34;elliptic&#34;: (&#34;elliptic&#34;, &#34;fillet&#34;, &#34;elliptic&#34;)
         - &#34;bevel&#34;: (&#34;bevel&#34;, &#34;bevel&#34;, &#34;bevel&#34;)
         - &#34;chamfer&#34;: (&#34;chamfer&#34;, &#34;chamfer&#34;, &#34;chamfer&#34;)
         - &#34;comma&#34;: (&#34;comma&#34;, &#34;fillet&#34;, &#34;comma&#34;)
@@ -1787,6 +1789,8 @@ maintain the same size ratio between the two sizes.</p>
 
         Profiles:
         - `fillet`: a rounded, circular profile.
+        - `bezier`: a printable cubic-Bezier profile.
+        - `elliptic`: a printable quarter-ellipse profile.
         - `chamfer` or `bevel`: a straight 45-degree cut; these are aliases.
         - `comma`: a circular arc joined to a 45-degree tangent.
         - `triple_bevel`: two flat facets approximating a circular arc, joined to
@@ -1825,21 +1829,23 @@ maintain the same size ratio between the two sizes.</p>
         rarely needs changing.
 
         The `flip_on_top` parameter affects only the asymmetric `comma`,
-        `triple_bevel`, and `sawtooth` profiles. When `True`, the profile is
+        `bezier`, `elliptic`, `triple_bevel`, and `sawtooth` profiles. When `True`, the profile is
         mirrored on top-facing edges (where neither adjacent normal points
         down and at least one points up). If omitted, it defaults to `False`
-        for `comma` and `True` for other profiles. For a profile tuple, the
+        for `comma`, `bezier`, and `elliptic`, and `True` for other profiles. For a profile tuple, the
         default is selected independently for each edge.
 
         The `segments` parameter controls the resolution of curved cutter
         arcs, such as the fillet cylinder; `-1` uses the configured default.
 
         Set `decorator=&#34;spherical&#34;` or `decorator=&#34;geodesic&#34;` to round selected
-        three-edge corners. This requires fillet sides and fillet or comma top
-        and bottom edges. Only corners where all three edges are selected are
-        decorated. The geodesic decorator uses a half geodesic sphere for each
-        corner patch. For either built-in decorator, `segments` is rounded up
-        to at least 64 and to a multiple of 8 for both edges and corners.
+        three-edge corners. This requires fillet sides and fillet, comma,
+        bezier, or elliptic top and bottom edges. Only corners where all three edges are selected are
+        decorated. The geodesic decorator uses a geodesic sphere mesh for each
+        corner patch. Bezier and elliptic edges use profile-matched patches;
+        fillet and comma retain their existing corner geometry. For either
+        built-in decorator, `segments` is rounded up to at least 64 and to a
+        multiple of 8 for both edges and corners.
         See `register_decorator_for_edge_modification` for custom decorators.
         &#34;&#34;&#34;
         from ._edge_modification import (
@@ -1848,7 +1854,11 @@ maintain the same size ratio between the two sizes.</p>
             _geodesic_corner,
             _spherical_corner,
             _validate_profile_dimensions,
+            bezier_2d,
+            bezier_3d,
             comma_3d,
+            elliptic_2d,
+            elliptic_3d,
             fillet_3d,
         )
 
@@ -1857,10 +1867,12 @@ maintain the same size ratio between the two sizes.</p>
             name for name, (func, _) in _profiles.items() if func is not None
         ]
         shorthands = {
-            &#34;fillet&#34;: (&#34;fillet&#34;, &#34;fillet&#34;, &#34;comma&#34;),
+            &#34;fillet&#34;: (&#34;fillet&#34;, &#34;fillet&#34;, &#34;elliptic&#34;),
+            &#34;bezier&#34;: (&#34;bezier&#34;, &#34;fillet&#34;, &#34;bezier&#34;),
             &#34;bevel&#34;: (&#34;bevel&#34;, &#34;bevel&#34;, &#34;bevel&#34;),
             &#34;chamfer&#34;: (&#34;chamfer&#34;, &#34;chamfer&#34;, &#34;chamfer&#34;),
             &#34;comma&#34;: (&#34;comma&#34;, &#34;fillet&#34;, &#34;comma&#34;),
+            &#34;elliptic&#34;: (&#34;elliptic&#34;, &#34;fillet&#34;, &#34;elliptic&#34;),
             &#34;triple_bevel&#34;: (&#34;triple_bevel&#34;, &#34;fillet&#34;, &#34;triple_bevel&#34;),
             &#34;sawtooth&#34;: (&#34;sawtooth&#34;, &#34;fillet&#34;, &#34;sawtooth&#34;),
         }
@@ -1881,16 +1893,30 @@ maintain the same size ratio between the two sizes.</p>
             _chkIn(&#34;decorator&#34;, decorator, list(_decorators))
             if _decorators[decorator] in builtin_corner_decorators and (
                 mod_type[1] != &#34;fillet&#34;
-                or mod_type[0] not in (&#34;fillet&#34;, &#34;comma&#34;)
-                or mod_type[2] not in (&#34;fillet&#34;, &#34;comma&#34;)
+                or mod_type[0] not in (&#34;fillet&#34;, &#34;comma&#34;, &#34;bezier&#34;, &#34;elliptic&#34;)
+                or mod_type[2] not in (&#34;fillet&#34;, &#34;comma&#34;, &#34;bezier&#34;, &#34;elliptic&#34;)
             ):
                 raise ValidationError(
-                    &#34;spherical and geodesic require fillet sides and fillet or &#34;
-                    &#34;comma top and bottom edges&#34;
+                    &#34;spherical and geodesic require fillet sides and fillet, &#34;
+                    &#34;comma, bezier, or elliptic top and bottom edges&#34;
                 )
             if _decorators[decorator] in builtin_corner_decorators and (
                 _profiles[&#34;fillet&#34;][0] is not fillet_3d
                 or (&#34;comma&#34; in mod_type and _profiles[&#34;comma&#34;][0] is not comma_3d)
+                or (
+                    &#34;bezier&#34; in mod_type
+                    and (
+                        _profiles[&#34;bezier&#34;][0] is not bezier_3d
+                        or _profiles[&#34;bezier&#34;][1] is not bezier_2d
+                    )
+                )
+                or (
+                    &#34;elliptic&#34; in mod_type
+                    and (
+                        _profiles[&#34;elliptic&#34;][0] is not elliptic_3d
+                        or _profiles[&#34;elliptic&#34;][1] is not elliptic_2d
+                    )
+                )
             ):
                 raise ValidationError(
                     &#34;spherical and geodesic require the built-in edge profiles&#34;
@@ -2690,7 +2716,9 @@ same meaning as in <code>modify_edges</code>.</p></div>
     The modification type (`mod_type`) selects the edge profile:
     If a tuple of three strings is provided, they represent (top, side, bottom) edge profiles.
     A single string is a short hand for a profile that is commonly used.
-    - &#34;fillet&#34;: (&#34;fillet&#34;, &#34;fillet&#34;, &#34;comma&#34;)
+    - &#34;fillet&#34;: (&#34;fillet&#34;, &#34;fillet&#34;, &#34;elliptic&#34;)
+    - &#34;bezier&#34;: (&#34;bezier&#34;, &#34;fillet&#34;, &#34;bezier&#34;)
+    - &#34;elliptic&#34;: (&#34;elliptic&#34;, &#34;fillet&#34;, &#34;elliptic&#34;)
     - &#34;bevel&#34;: (&#34;bevel&#34;, &#34;bevel&#34;, &#34;bevel&#34;)
     - &#34;chamfer&#34;: (&#34;chamfer&#34;, &#34;chamfer&#34;, &#34;chamfer&#34;)
     - &#34;comma&#34;: (&#34;comma&#34;, &#34;fillet&#34;, &#34;comma&#34;)
@@ -2701,6 +2729,8 @@ same meaning as in <code>modify_edges</code>.</p></div>
 
     Profiles:
     - `fillet`: a rounded, circular profile.
+    - `bezier`: a printable cubic-Bezier profile.
+    - `elliptic`: a printable quarter-ellipse profile.
     - `chamfer` or `bevel`: a straight 45-degree cut; these are aliases.
     - `comma`: a circular arc joined to a 45-degree tangent.
     - `triple_bevel`: two flat facets approximating a circular arc, joined to
@@ -2739,21 +2769,23 @@ same meaning as in <code>modify_edges</code>.</p></div>
     rarely needs changing.
 
     The `flip_on_top` parameter affects only the asymmetric `comma`,
-    `triple_bevel`, and `sawtooth` profiles. When `True`, the profile is
+    `bezier`, `elliptic`, `triple_bevel`, and `sawtooth` profiles. When `True`, the profile is
     mirrored on top-facing edges (where neither adjacent normal points
     down and at least one points up). If omitted, it defaults to `False`
-    for `comma` and `True` for other profiles. For a profile tuple, the
+    for `comma`, `bezier`, and `elliptic`, and `True` for other profiles. For a profile tuple, the
     default is selected independently for each edge.
 
     The `segments` parameter controls the resolution of curved cutter
     arcs, such as the fillet cylinder; `-1` uses the configured default.
 
     Set `decorator=&#34;spherical&#34;` or `decorator=&#34;geodesic&#34;` to round selected
-    three-edge corners. This requires fillet sides and fillet or comma top
-    and bottom edges. Only corners where all three edges are selected are
-    decorated. The geodesic decorator uses a half geodesic sphere for each
-    corner patch. For either built-in decorator, `segments` is rounded up
-    to at least 64 and to a multiple of 8 for both edges and corners.
+    three-edge corners. This requires fillet sides and fillet, comma,
+    bezier, or elliptic top and bottom edges. Only corners where all three edges are selected are
+    decorated. The geodesic decorator uses a geodesic sphere mesh for each
+    corner patch. Bezier and elliptic edges use profile-matched patches;
+    fillet and comma retain their existing corner geometry. For either
+    built-in decorator, `segments` is rounded up to at least 64 and to a
+    multiple of 8 for both edges and corners.
     See `register_decorator_for_edge_modification` for custom decorators.
     &#34;&#34;&#34;
     from ._edge_modification import (
@@ -2762,7 +2794,11 @@ same meaning as in <code>modify_edges</code>.</p></div>
         _geodesic_corner,
         _spherical_corner,
         _validate_profile_dimensions,
+        bezier_2d,
+        bezier_3d,
         comma_3d,
+        elliptic_2d,
+        elliptic_3d,
         fillet_3d,
     )
 
@@ -2771,10 +2807,12 @@ same meaning as in <code>modify_edges</code>.</p></div>
         name for name, (func, _) in _profiles.items() if func is not None
     ]
     shorthands = {
-        &#34;fillet&#34;: (&#34;fillet&#34;, &#34;fillet&#34;, &#34;comma&#34;),
+        &#34;fillet&#34;: (&#34;fillet&#34;, &#34;fillet&#34;, &#34;elliptic&#34;),
+        &#34;bezier&#34;: (&#34;bezier&#34;, &#34;fillet&#34;, &#34;bezier&#34;),
         &#34;bevel&#34;: (&#34;bevel&#34;, &#34;bevel&#34;, &#34;bevel&#34;),
         &#34;chamfer&#34;: (&#34;chamfer&#34;, &#34;chamfer&#34;, &#34;chamfer&#34;),
         &#34;comma&#34;: (&#34;comma&#34;, &#34;fillet&#34;, &#34;comma&#34;),
+        &#34;elliptic&#34;: (&#34;elliptic&#34;, &#34;fillet&#34;, &#34;elliptic&#34;),
         &#34;triple_bevel&#34;: (&#34;triple_bevel&#34;, &#34;fillet&#34;, &#34;triple_bevel&#34;),
         &#34;sawtooth&#34;: (&#34;sawtooth&#34;, &#34;fillet&#34;, &#34;sawtooth&#34;),
     }
@@ -2795,16 +2833,30 @@ same meaning as in <code>modify_edges</code>.</p></div>
         _chkIn(&#34;decorator&#34;, decorator, list(_decorators))
         if _decorators[decorator] in builtin_corner_decorators and (
             mod_type[1] != &#34;fillet&#34;
-            or mod_type[0] not in (&#34;fillet&#34;, &#34;comma&#34;)
-            or mod_type[2] not in (&#34;fillet&#34;, &#34;comma&#34;)
+            or mod_type[0] not in (&#34;fillet&#34;, &#34;comma&#34;, &#34;bezier&#34;, &#34;elliptic&#34;)
+            or mod_type[2] not in (&#34;fillet&#34;, &#34;comma&#34;, &#34;bezier&#34;, &#34;elliptic&#34;)
         ):
             raise ValidationError(
-                &#34;spherical and geodesic require fillet sides and fillet or &#34;
-                &#34;comma top and bottom edges&#34;
+                &#34;spherical and geodesic require fillet sides and fillet, &#34;
+                &#34;comma, bezier, or elliptic top and bottom edges&#34;
             )
         if _decorators[decorator] in builtin_corner_decorators and (
             _profiles[&#34;fillet&#34;][0] is not fillet_3d
             or (&#34;comma&#34; in mod_type and _profiles[&#34;comma&#34;][0] is not comma_3d)
+            or (
+                &#34;bezier&#34; in mod_type
+                and (
+                    _profiles[&#34;bezier&#34;][0] is not bezier_3d
+                    or _profiles[&#34;bezier&#34;][1] is not bezier_2d
+                )
+            )
+            or (
+                &#34;elliptic&#34; in mod_type
+                and (
+                    _profiles[&#34;elliptic&#34;][0] is not elliptic_3d
+                    or _profiles[&#34;elliptic&#34;][1] is not elliptic_2d
+                )
+            )
         ):
             raise ValidationError(
                 &#34;spherical and geodesic require the built-in edge profiles&#34;
@@ -2841,7 +2893,9 @@ same meaning as in <code>modify_edges</code>.</p></div>
 <p>The modification type (<code>mod_type</code>) selects the edge profile:
 If a tuple of three strings is provided, they represent (top, side, bottom) edge profiles.
 A single string is a short hand for a profile that is commonly used.
-- "fillet": ("fillet", "fillet", "comma")
+- "fillet": ("fillet", "fillet", "elliptic")
+- "bezier": ("bezier", "fillet", "bezier")
+- "elliptic": ("elliptic", "fillet", "elliptic")
 - "bevel": ("bevel", "bevel", "bevel")
 - "chamfer": ("chamfer", "chamfer", "chamfer")
 - "comma": ("comma", "fillet", "comma")
@@ -2851,6 +2905,8 @@ A user-registered profile name uses that profile for all three positions.
 See <code>register_profile_for_edge_modification</code>.</p>
 <p>Profiles:
 - <code>fillet</code>: a rounded, circular profile.
+- <code>bezier</code>: a printable cubic-Bezier profile.
+- <code>elliptic</code>: a printable quarter-ellipse profile.
 - <code>chamfer</code> or <code>bevel</code>: a straight 45-degree cut; these are aliases.
 - <code>comma</code>: a circular arc joined to a 45-degree tangent.
 - <code>triple_bevel</code>: two flat facets approximating a circular arc, joined to
@@ -2882,19 +2938,21 @@ The exclude list always takes precedence over the include list.</p>
 adjacent faces to avoid artifacts between coplanar surfaces; it
 rarely needs changing.</p>
 <p>The <code>flip_on_top</code> parameter affects only the asymmetric <code>comma</code>,
-<code>triple_bevel</code>, and <code>sawtooth</code> profiles. When <code>True</code>, the profile is
+<code>bezier</code>, <code>elliptic</code>, <code>triple_bevel</code>, and <code>sawtooth</code> profiles. When <code>True</code>, the profile is
 mirrored on top-facing edges (where neither adjacent normal points
 down and at least one points up). If omitted, it defaults to <code>False</code>
-for <code>comma</code> and <code>True</code> for other profiles. For a profile tuple, the
+for <code>comma</code>, <code>bezier</code>, and <code>elliptic</code>, and <code>True</code> for other profiles. For a profile tuple, the
 default is selected independently for each edge.</p>
 <p>The <code>segments</code> parameter controls the resolution of curved cutter
 arcs, such as the fillet cylinder; <code>-1</code> uses the configured default.</p>
 <p>Set <code>decorator="spherical"</code> or <code>decorator="geodesic"</code> to round selected
-three-edge corners. This requires fillet sides and fillet or comma top
-and bottom edges. Only corners where all three edges are selected are
-decorated. The geodesic decorator uses a half geodesic sphere for each
-corner patch. For either built-in decorator, <code>segments</code> is rounded up
-to at least 64 and to a multiple of 8 for both edges and corners.
+three-edge corners. This requires fillet sides and fillet, comma,
+bezier, or elliptic top and bottom edges. Only corners where all three edges are selected are
+decorated. The geodesic decorator uses a geodesic sphere mesh for each
+corner patch. Bezier and elliptic edges use profile-matched patches;
+fillet and comma retain their existing corner geometry. For either
+built-in decorator, <code>segments</code> is rounded up to at least 64 and to a
+multiple of 8 for both edges and corners.
 See <code>register_decorator_for_edge_modification</code> for custom decorators.</p></div>
 </dd>
 <dt id="piecad.Obj3d.num_faces"><code class="name flex">

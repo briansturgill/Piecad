@@ -397,7 +397,9 @@ class Obj3d:
         The modification type (`mod_type`) selects the edge profile:
         If a tuple of three strings is provided, they represent (top, side, bottom) edge profiles.
         A single string is a short hand for a profile that is commonly used.
-        - "fillet": ("fillet", "fillet", "comma")
+        - "fillet": ("fillet", "fillet", "elliptic")
+        - "bezier": ("bezier", "fillet", "bezier")
+        - "elliptic": ("elliptic", "fillet", "elliptic")
         - "bevel": ("bevel", "bevel", "bevel")
         - "chamfer": ("chamfer", "chamfer", "chamfer")
         - "comma": ("comma", "fillet", "comma")
@@ -408,6 +410,8 @@ class Obj3d:
 
         Profiles:
         - `fillet`: a rounded, circular profile.
+        - `bezier`: a printable cubic-Bezier profile.
+        - `elliptic`: a printable quarter-ellipse profile.
         - `chamfer` or `bevel`: a straight 45-degree cut; these are aliases.
         - `comma`: a circular arc joined to a 45-degree tangent.
         - `triple_bevel`: two flat facets approximating a circular arc, joined to
@@ -446,21 +450,23 @@ class Obj3d:
         rarely needs changing.
 
         The `flip_on_top` parameter affects only the asymmetric `comma`,
-        `triple_bevel`, and `sawtooth` profiles. When `True`, the profile is
+        `bezier`, `elliptic`, `triple_bevel`, and `sawtooth` profiles. When `True`, the profile is
         mirrored on top-facing edges (where neither adjacent normal points
         down and at least one points up). If omitted, it defaults to `False`
-        for `comma` and `True` for other profiles. For a profile tuple, the
+        for `comma`, `bezier`, and `elliptic`, and `True` for other profiles. For a profile tuple, the
         default is selected independently for each edge.
 
         The `segments` parameter controls the resolution of curved cutter
         arcs, such as the fillet cylinder; `-1` uses the configured default.
 
         Set `decorator="spherical"` or `decorator="geodesic"` to round selected
-        three-edge corners. This requires fillet sides and fillet or comma top
-        and bottom edges. Only corners where all three edges are selected are
-        decorated. The geodesic decorator uses a half geodesic sphere for each
-        corner patch. For either built-in decorator, `segments` is rounded up
-        to at least 64 and to a multiple of 8 for both edges and corners.
+        three-edge corners. This requires fillet sides and fillet, comma,
+        bezier, or elliptic top and bottom edges. Only corners where all three edges are selected are
+        decorated. The geodesic decorator uses a geodesic sphere mesh for each
+        corner patch. Bezier and elliptic edges use profile-matched patches;
+        fillet and comma retain their existing corner geometry. For either
+        built-in decorator, `segments` is rounded up to at least 64 and to a
+        multiple of 8 for both edges and corners.
         See `register_decorator_for_edge_modification` for custom decorators.
         """
         from ._edge_modification import (
@@ -469,7 +475,11 @@ class Obj3d:
             _geodesic_corner,
             _spherical_corner,
             _validate_profile_dimensions,
+            bezier_2d,
+            bezier_3d,
             comma_3d,
+            elliptic_2d,
+            elliptic_3d,
             fillet_3d,
         )
 
@@ -478,10 +488,12 @@ class Obj3d:
             name for name, (func, _) in _profiles.items() if func is not None
         ]
         shorthands = {
-            "fillet": ("fillet", "fillet", "comma"),
+            "fillet": ("fillet", "fillet", "elliptic"),
+            "bezier": ("bezier", "fillet", "bezier"),
             "bevel": ("bevel", "bevel", "bevel"),
             "chamfer": ("chamfer", "chamfer", "chamfer"),
             "comma": ("comma", "fillet", "comma"),
+            "elliptic": ("elliptic", "fillet", "elliptic"),
             "triple_bevel": ("triple_bevel", "fillet", "triple_bevel"),
             "sawtooth": ("sawtooth", "fillet", "sawtooth"),
         }
@@ -502,16 +514,30 @@ class Obj3d:
             _chkIn("decorator", decorator, list(_decorators))
             if _decorators[decorator] in builtin_corner_decorators and (
                 mod_type[1] != "fillet"
-                or mod_type[0] not in ("fillet", "comma")
-                or mod_type[2] not in ("fillet", "comma")
+                or mod_type[0] not in ("fillet", "comma", "bezier", "elliptic")
+                or mod_type[2] not in ("fillet", "comma", "bezier", "elliptic")
             ):
                 raise ValidationError(
-                    "spherical and geodesic require fillet sides and fillet or "
-                    "comma top and bottom edges"
+                    "spherical and geodesic require fillet sides and fillet, "
+                    "comma, bezier, or elliptic top and bottom edges"
                 )
             if _decorators[decorator] in builtin_corner_decorators and (
                 _profiles["fillet"][0] is not fillet_3d
                 or ("comma" in mod_type and _profiles["comma"][0] is not comma_3d)
+                or (
+                    "bezier" in mod_type
+                    and (
+                        _profiles["bezier"][0] is not bezier_3d
+                        or _profiles["bezier"][1] is not bezier_2d
+                    )
+                )
+                or (
+                    "elliptic" in mod_type
+                    and (
+                        _profiles["elliptic"][0] is not elliptic_3d
+                        or _profiles["elliptic"][1] is not elliptic_2d
+                    )
+                )
             ):
                 raise ValidationError(
                     "spherical and geodesic require the built-in edge profiles"

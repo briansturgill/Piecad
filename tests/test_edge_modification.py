@@ -15,9 +15,13 @@ from piecad import (
 from piecad._edge_modification import (
     bevel_2d,
     bevel_3d,
+    bezier_2d,
+    bezier_3d,
     classify_edges,
     comma_2d,
     comma_3d,
+    elliptic_2d,
+    elliptic_3d,
     face_normal,
     fillet_2d,
     fillet_3d,
@@ -178,7 +182,9 @@ def test_modify_edge_selects_one_edge_in_either_endpoint_order(reverse):
     ("profile_2d", "cutter_3d"),
     [
         (bevel_2d, bevel_3d),
+        (bezier_2d, bezier_3d),
         (comma_2d, comma_3d),
+        (elliptic_2d, elliptic_3d),
         (fillet_2d, fillet_3d),
         (triple_bevel_2d, triple_bevel_3d),
     ],
@@ -190,6 +196,14 @@ def test_2d_profile_matches_straight_cutter_cross_section(profile_2d, cutter_3d)
 
     assert profile.area() > 0
     assert cutter.volume() == pytest.approx(4 * profile.area(), rel=1e-6)
+
+
+def test_elliptic_cutter_removes_material_outside_the_ellipse():
+    size = 2
+    width = size * (2 - math.sqrt(2))
+    cutter = elliptic_2d(size=size, overhang=0, segments=512)
+
+    assert cutter.area() == pytest.approx(width * size * (1 - math.pi / 4), rel=1e-3)
 
 
 def test_sawtooth_profile_is_a_section_of_the_varying_cutter():
@@ -207,7 +221,17 @@ def test_sawtooth_profile_is_a_section_of_the_varying_cutter():
 
 
 @pytest.mark.parametrize(
-    "mod_type", ["bevel", "chamfer", "comma", "fillet", "sawtooth", "triple_bevel"]
+    "mod_type",
+    [
+        "bevel",
+        "bezier",
+        "chamfer",
+        "comma",
+        "elliptic",
+        "fillet",
+        "sawtooth",
+        "triple_bevel",
+    ],
 )
 @pytest.mark.parametrize(
     ("height", "outward"), [(0, True), (10, True), (0, False), (10, False)]
@@ -342,13 +366,104 @@ def test_geodesic_decorator_rejects_non_fillet_side_profiles():
         cuboid((10, 10, 10)).modify_edges("bevel", size=1, decorator="geodesic")
 
 
+@pytest.mark.parametrize("profile", ["bezier", "elliptic"])
+@pytest.mark.parametrize(
+    ("decorator", "corner_func"),
+    [
+        ("spherical", "_spherical_corner"),
+        ("geodesic", "_geodesic_corner"),
+    ],
+)
+def test_profile_decorators_match_the_selected_edge_profile(
+    profile, decorator, corner_func, monkeypatch
+):
+    from piecad._edge_modification import (
+        _decorators,
+        _geodesic_corner,
+        _spherical_corner,
+    )
+
+    block = cuboid((10, 10, 10))
+    circular_corner = (
+        _spherical_corner if corner_func == "_spherical_corner" else _geodesic_corner
+    )
+
+    def fillet_corner(corner, edges, **kwargs):
+        return circular_corner(
+            corner, tuple((edge, "fillet") for edge, _ in edges), **kwargs
+        )
+
+    control_name = f"test_{decorator}_fillet_corner"
+    monkeypatch.setitem(_decorators, control_name, fillet_corner)
+    profiled = block.modify_edges(
+        (profile, "fillet", profile),
+        size=1,
+        decorator=decorator,
+        segments=64,
+    )
+    circular = block.modify_edges(
+        (profile, "fillet", profile),
+        size=1,
+        decorator=control_name,
+        segments=64,
+    )
+    vertices, faces = profiled.to_verts_and_faces()
+
+    assert 0 < profiled.volume() < block.volume()
+    assert difference(profiled, circular).volume() > 1e-4
+    assert difference(circular, profiled).volume() > 1e-4
+    assert quick_check_mesh(vertices, faces) == ""
+
+
+@pytest.mark.parametrize("profile", ["bezier", "comma", "elliptic"])
+@pytest.mark.parametrize("decorator", ["spherical", "geodesic"])
+def test_decorated_profiles_join_edges_with_both_top_flips(profile, decorator):
+    block = cuboid((10, 10, 10))
+    results = [
+        block.modify_edges(
+            (profile, "fillet", profile),
+            size=1,
+            segments=64,
+            decorator=decorator,
+            flip_on_top=flip,
+        )
+        for flip in (True, False)
+    ]
+    for result in results:
+        vertices, faces = result.to_verts_and_faces()
+        assert quick_check_mesh(vertices, faces) == ""
+        cross_section = result.transform(((0, 1, 0, 0), (0, 0, 1, 0), (1, 0, 0, 0)))
+        corner_side = cross_section.slice(1 - 1e-5)
+        edge_side = cross_section.slice(1 + 1e-5)
+        # Allow for the faceted geodesic patch at the unit-size corner seam.
+        assert (
+            difference(corner_side, edge_side).area()
+            + difference(edge_side, corner_side).area()
+        ) < 5e-3
+
+    flipped_top, unflipped_top = [result.slice(9.5) for result in results]
+    flipped_bottom, unflipped_bottom = [result.slice(0.5) for result in results]
+    assert (
+        difference(flipped_top, unflipped_top).area()
+        + difference(unflipped_top, flipped_top).area()
+    ) > 1e-3
+    assert difference(flipped_bottom, unflipped_bottom).area() == pytest.approx(
+        0, abs=1e-8
+    )
+    assert difference(unflipped_bottom, flipped_bottom).area() == pytest.approx(
+        0, abs=1e-8
+    )
+
+
 @pytest.mark.parametrize(
     ("shorthand", "expanded"),
     [
-        ("fillet", ("fillet", "fillet", "comma")),
+        ("fillet", ("fillet", "fillet", "elliptic")),
+        ("bezier", ("bezier", "fillet", "bezier")),
         ("bevel", ("bevel", "bevel", "bevel")),
         ("chamfer", ("chamfer", "chamfer", "chamfer")),
         ("comma", ("comma", "fillet", "comma")),
+        ("elliptic", ("elliptic", "fillet", "elliptic")),
         ("triple_bevel", ("triple_bevel", "fillet", "triple_bevel")),
         ("sawtooth", ("sawtooth", "fillet", "sawtooth")),
     ],
@@ -383,7 +498,10 @@ def test_modify_edges_tuple_selects_profile_by_edge_position(bounds, profile):
     assert difference(expected, mixed).volume() == pytest.approx(0, abs=1e-8)
 
 
-@pytest.mark.parametrize("mod_type", ["comma", "sawtooth", "triple_bevel"])
+@pytest.mark.parametrize(
+    "mod_type",
+    ["bezier", "comma", "elliptic", "sawtooth", "triple_bevel"],
+)
 def test_modify_edges_side_profile_controls_vertical_edges(mod_type):
     block = cuboid((10, 10, 10))
     one_vertical_edge = [(-0.1, -0.1, -0.1, 0.1, 0.1, 10.1)]
@@ -405,7 +523,10 @@ def test_modify_edges_rejects_invalid_tuples():
         block.modify_edges(("fillet", "fillet"), size=0.5)
 
 
-@pytest.mark.parametrize("mod_type", ["comma", "sawtooth", "triple_bevel"])
+@pytest.mark.parametrize(
+    "mod_type",
+    ["bezier", "comma", "elliptic", "sawtooth", "triple_bevel"],
+)
 def test_modify_edges_flip_on_top_only_affects_top_edges(mod_type):
     block = cuboid((10, 10, 10))
     top = [(-0.1, -0.1, 9.9, 10.1, 10.1, 10.1)]
@@ -442,7 +563,13 @@ def test_modify_edge_honors_flip_on_top():
 
 @pytest.mark.parametrize(
     ("mod_type", "default_flip"),
-    [("comma", False), ("sawtooth", True), ("triple_bevel", True)],
+    [
+        ("bezier", False),
+        ("comma", False),
+        ("elliptic", False),
+        ("sawtooth", True),
+        ("triple_bevel", True),
+    ],
 )
 def test_flip_on_top_default_depends_on_profile(mod_type, default_flip):
     block = cuboid((10, 10, 10))

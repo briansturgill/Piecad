@@ -216,6 +216,7 @@ if __name__ == "__main__":
             .translate((dimensions[0] / 2, dimensions[1] / 2, dimensions[2]))
         )
         example = union(example, label)
+        print(example.num_verts(), example.num_faces())
         save(f"{name}.3mf", example)
         view(example, name)
     view_all_now()
